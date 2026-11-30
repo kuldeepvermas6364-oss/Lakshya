@@ -37,7 +37,21 @@ export default function ProjectLabPage(){
  function newProject(t:Template,name?:string){const n=name?.trim()||t.name;setSelected({id:`draft-${Date.now()}`,userId:user?.uid||"",name:n,topic:n,subject:t.subject,classLevel,templateId:t.id,blocks:makeBlocks(t),research:[]});setAnswer("");setQuestion("");setTab("research");setNotice("Project ready. Research it, edit it, then press Save Project.");}
  function startCustom(){if(!topic.trim()){setNotice("Enter your project topic first.");return;}const base=TEMPLATES.find(x=>x.subject===subject||x.category===subject)||TEMPLATES[0];newProject({...base,id:`custom-${Date.now()}`,name:topic.trim()},topic);}
  function updateBlock(id:string,content:string){setSelected(p=>p?{...p,blocks:p.blocks.map(b=>b.id===id?{...b,content}:b)}:p);}
- function addImage(id:string,file:File){if(!file.type.startsWith("image/")){setNotice("Please select an image file.");return;}if(file.size>10*1024*1024){setNotice("Image is too large. Please use an image under 10 MB.");return;}const r=new FileReader();r.onload=()=>setSelected(p=>p?{...p,blocks:p.blocks.map(b=>b.id===id?{...b,imageUrl:String(r.result||""),imageMediaId:undefined,imagePublicId:undefined}:b)}:p);r.readAsDataURL(file);}
+ function addImage(id:string,file:File){
+  if(!file.type.startsWith("image/")){setNotice("Please select an image file.");return;}
+  if(file.size>10*1024*1024){setNotice("Image is too large. Please use an image under 10 MB.");return;}
+  const r=new FileReader();
+  r.onload=()=>{
+   if(typeof r.result!=="string"||!r.result.startsWith("data:image/")){
+    setNotice("Could not read this image. Please choose another file.");
+    return;
+   }
+   setSelected(p=>p?{...p,blocks:p.blocks.map(b=>b.id===id?{...b,imageUrl:r.result as string,imageMediaId:undefined,imagePublicId:undefined}:b)}:p);
+  };
+  r.onerror=()=>setNotice("Could not read this image. Check the file and try again.");
+  r.onabort=()=>setNotice("Image reading was cancelled. Please choose the image again.");
+  r.readAsDataURL(file);
+ }
  function removeImage(id:string){setSelected(p=>p?{...p,blocks:p.blocks.map(b=>b.id===id?{...b,imageUrl:undefined,imageCaption:undefined,imageMediaId:undefined,imagePublicId:undefined}:b)}:p);}
  async function askAI(){if(!question.trim()||loading)return;setLoading(true);setAnswer("");try{const res=await fetch("/api/ai/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message:`School project research. Topic: ${selected?.topic||topic}. Subject: ${selected?.subject||subject}. Class: ${selected?.classLevel||classLevel}. Student asks: ${question}. Answer in clear student-friendly language. Use headings, bullets and numbered points where useful. Do not invent citations or claim web browsing. Do not suggest unsafe experiments.`,context:"Lakshya Project Lab: research content that can be edited and added to a school project.",stream:false})});const contentType=res.headers.get("content-type")||"";const raw=await res.text();let d:{text?:string;error?:string}|null=null;if(contentType.includes("application/json")){try{d=JSON.parse(raw) as {text?:string;error?:string};}catch{d=null;}}if(!res.ok)throw new Error(d?.error||raw||"AI request failed");setAnswer(d?.text||raw||"No answer returned.");}catch(e){setAnswer(e instanceof Error?e.message:"AI is temporarily unavailable.");}finally{setLoading(false);}}
  function addAnswer(){if(!selected||!answer)return;const item={id:`r-${Date.now()}`,question,answer};setSelected(p=>p?{...p,research:[...p.research,item],blocks:p.blocks.map((b,i)=>i===0?{...b,content:b.content?`${b.content}\n\n${answer}`:answer}:b)}:p);setNotice("AI content added to Introduction. You can edit it before saving.");setTab("project");}
