@@ -54,12 +54,18 @@ jobs:
             )}
           </section>}
           '''
-          pattern=r'  \{tab===["\x22]project["\x22].*?(?=\n  \{tab===["\x22]preview["\x22])'
-          ns,n=re.subn(pattern,replacement.rstrip(),s,flags=re.S)
-          print('replacements:',n)
-          if n!=1:
-              raise SystemExit('Project JSX block not found')
+          start_pattern = r"""^[ \t]*\{tab\s*===\s*["']project["'][ \t]*&&"""
+          end_pattern = r"""^[ \t]*\{tab\s*===\s*["']preview["'][ \t]*&&"""
+          starts = list(re.finditer(start_pattern, s, flags=re.M))
+          ends = list(re.finditer(end_pattern, s, flags=re.M))
+          if len(starts) != 1 or len(ends) != 1 or starts[0].start() >= ends[0].start():
+              raise SystemExit(f"Expected one project/preview block; found {len(starts)} project and {len(ends)} preview markers")
+          pattern = r"""^[ \t]*\{tab\s*===\s*["']project["'][ \t]*&&.*?(?=^[ \t]*\{tab\s*===\s*["']preview["'][ \t]*&&)"""
+          ns, n = re.subn(pattern, lambda _: replacement.rstrip(), s, flags=re.S | re.M)
+          if n != 1:
+              raise SystemExit(f"Expected one project JSX replacement, got {n}")
           p.write_text(ns)
+          print("Project JSX block formatted successfully.")
           PY
       - name: Commit format
         run: |
