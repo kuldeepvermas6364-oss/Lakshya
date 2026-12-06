@@ -80,26 +80,33 @@ export default function AchievementsPage() {
     setLoading(true);
     (async () => {
       try {
-        const [{ realtimeDb }, { get, ref }] = await Promise.all([import("@/lib/firebase"), import("firebase/database")]);
-        const snap = await get(ref(realtimeDb, `users/${uid}`));
+        const [{ db }, { collection, doc, getDoc, getDocs, limit, query }] = await Promise.all([
+          import("@/lib/firebase"),
+          import("firebase/firestore"),
+        ]);
+        const [userSnap, attemptsSnap, chaptersSnap, goalsSnap, notesSnap, sessionsSnap] = await Promise.all([
+          getDoc(doc(db, "users", uid)),
+          getDocs(query(collection(db, "users", uid, "practiceAttempts"), limit(300))),
+          getDocs(query(collection(db, "users", uid, "chapterProgress"), limit(200))),
+          getDocs(query(collection(db, "users", uid, "goals"), limit(100))),
+          getDocs(query(collection(db, "users", uid, "notes"), limit(200))),
+          getDocs(query(collection(db, "users", uid, "studySessions"), limit(300))),
+        ]);
         if (!active) return;
-        const val = (snap.exists() ? snap.val() : {}) as Record<string, unknown>;
-        const stats = (val.stats as { currentStreak?: number } | undefined) || {};
-        const attempts = (val.practiceAttempts as Record<string, unknown> | undefined) || {};
-        const chapters = (val.chapterProgress as Record<string, { progress?: number } | number> | undefined) || {};
-        const goals = (val.goals as Record<string, unknown> | undefined) || {};
-        const notes = (val.notes as Record<string, unknown> | undefined) || {};
-        const sessions = (val.studySessions as Record<string, { minutes?: number }> | undefined) || {};
+        const userVal = (userSnap.exists() ? userSnap.data() : {}) as { stats?: { currentStreak?: number } };
 
-        const completedChapters = Object.values(chapters).filter((c) => Number(typeof c === "number" ? c : c?.progress ?? 0) >= 100).length;
-        const focusMinutes = Object.values(sessions).reduce((sum, s) => sum + Math.max(0, Number(s?.minutes) || 0), 0);
+        const completedChapters = chaptersSnap.docs.filter((d) => Number((d.data() as { progress?: number })?.progress ?? 0) >= 100).length;
+        const focusMinutes = sessionsSnap.docs.reduce(
+          (sum, d) => sum + Math.max(0, Number((d.data() as { minutes?: number })?.minutes) || 0),
+          0,
+        );
 
         setCounts({
-          streak: Number(stats.currentStreak ?? 0),
-          questionsSolved: Object.keys(attempts).length,
+          streak: Number(userVal.stats?.currentStreak ?? 0),
+          questionsSolved: attemptsSnap.size,
           chaptersCompleted: completedChapters,
-          goalsCount: Object.keys(goals).length,
-          notesCount: Object.keys(notes).length,
+          goalsCount: goalsSnap.size,
+          notesCount: notesSnap.size,
           focusMinutes,
         });
       } catch {

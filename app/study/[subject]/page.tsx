@@ -35,21 +35,43 @@ export default function SubjectPage({ params }: { params: Promise<{ subject: str
   const chapterId = (chapter: string) => `${data.name.toLowerCase()}-${chapter.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}`;
 
   useEffect(() => {
-    let active = true; let stop = () => {};
-    (async () => { try {
-      const [{ auth }, { onAuthStateChanged }] = await Promise.all([import("@/lib/firebase"), import("firebase/auth")]);
-      stop = onAuthStateChanged(auth, async user => {
-        if (!user || !active) { if (active) setProgress({}); return; }
-        const [{ realtimeDb }, { onValue, ref }] = await Promise.all([import("@/lib/firebase"), import("firebase/database")]);
+    let active = true;
+    let stopAuth = () => {};
+    let stopProgress = () => {};
+    (async () => {
+      try {
+        const [{ auth }, { onAuthStateChanged }, { subscribeToChapterProgress }] = await Promise.all([
+          import("@/lib/firebase"),
+          import("firebase/auth"),
+          import("@/lib/study-storage"),
+        ]);
         if (!active) return;
-        return onValue(ref(realtimeDb, `users/${user.uid}/chapterProgress`), snap => {
-          if (!active) return; const next: Record<string, number> = {};
-          if (snap.exists()) Object.entries(snap.val() as Record<string, unknown>).forEach(([id, value]) => { next[id] = Number((value as { progress?: number })?.progress ?? value) || 0; });
-          setProgress(next);
+        stopAuth = onAuthStateChanged(auth, (user) => {
+          stopProgress();
+          stopProgress = () => {};
+          if (!user || !active) {
+            if (active) setProgress({});
+            return;
+          }
+          stopProgress = subscribeToChapterProgress(
+            user.uid,
+            (next) => {
+              if (active) setProgress(next);
+            },
+            () => {
+              if (active) setProgress({});
+            },
+          );
         });
-      });
-    } catch { if (active) setProgress({}); }})();
-    return () => { active = false; stop(); };
+      } catch {
+        if (active) setProgress({});
+      }
+    })();
+    return () => {
+      active = false;
+      stopProgress();
+      stopAuth();
+    };
   }, [subjectKey]);
 
   const done = useMemo(() => data.chapters.filter(ch => progress[chapterId(ch)] >= 100).length, [data.chapters, progress]);

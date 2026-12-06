@@ -1,0 +1,399 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Authorized owner/admin UID record controlling privileged access.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 254 },
+        "role": { "type": "string", "enum": ["owner", "admin"] },
+        "grantedAt": { "type": "number" },
+        "grantedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["uid", "email", "role"]
+    },
+    "AppGlobalConfig": {
+      "title": "AppGlobalConfig",
+      "description": "Global application configuration controlled exclusively by the owner.",
+      "type": "object",
+      "properties": {
+        "maintenanceMode": { "type": "boolean" },
+        "maintenanceMessage": { "type": "string", "maxLength": 500 },
+        "allowGuestMode": { "type": "boolean" },
+        "allowSignups": { "type": "boolean" },
+        "proEarlyAccessOpen": { "type": "boolean" },
+        "proHeadline": { "type": "string", "maxLength": 160 },
+        "announcementEnabled": { "type": "boolean" },
+        "announcementTitle": { "type": "string", "maxLength": 120 },
+        "announcementText": { "type": "string", "maxLength": 400 },
+        "announcementTone": { "type": "string", "enum": ["info", "success", "warning"] },
+        "announcementLink": { "type": "string", "maxLength": 200 },
+        "broadcastTitle": { "type": "string", "maxLength": 140 },
+        "broadcastMessage": { "type": "string", "maxLength": 600 },
+        "broadcastAt": { "type": "number" },
+        "features": { "type": "object" },
+        "updatedAt": { "type": "number" },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["maintenanceMode", "allowGuestMode", "allowSignups", "updatedAt"]
+    },
+    "AdminAuditLog": {
+      "title": "AdminAuditLog",
+      "description": "Immutable owner audit log entry.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorEmail": { "type": "string", "maxLength": 254 },
+        "action": { "type": "string", "maxLength": 80 },
+        "target": { "type": "string", "maxLength": 160 },
+        "details": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["actorUid", "action", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Student profile document.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "displayName": { "type": "string", "maxLength": 80 },
+        "email": { "type": "string", "maxLength": 254 },
+        "classLevel": { "type": "string", "maxLength": 40 },
+        "stream": { "type": "string", "maxLength": 40 },
+        "examGoal": { "type": "string", "maxLength": 100 },
+        "targetScore": { "type": "string", "maxLength": 80 },
+        "bio": { "type": "string", "maxLength": 500 },
+        "role": { "type": "string", "enum": ["student", "moderator", "admin"] },
+        "suspended": { "type": "boolean" },
+        "proAccess": { "type": "boolean" },
+        "onboardingCompleted": { "type": "boolean" },
+        "updatedAt": { "type": "number" }
+      }
+    },
+    "StudySession": {
+      "title": "StudySession",
+      "description": "Student focus or study duration log.",
+      "type": "object",
+      "properties": {
+        "subjectId": { "type": "string", "maxLength": 80 },
+        "minutes": { "type": "number" },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["subjectId", "minutes", "createdAt"]
+    },
+    "PlannerTask": {
+      "title": "PlannerTask",
+      "description": "Scheduled study planner task.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 200 },
+        "subjectId": { "type": "string", "maxLength": 80 },
+        "date": { "type": "string", "maxLength": 20 },
+        "time": { "type": "string", "maxLength": 20 },
+        "durationMinutes": { "type": "number" },
+        "completed": { "type": "boolean" },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["title", "date", "durationMinutes"]
+    },
+    "ChapterProgress": {
+      "title": "ChapterProgress",
+      "description": "Student completion percentage for a chapter.",
+      "type": "object",
+      "properties": {
+        "progress": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["progress"]
+    },
+    "PracticeAttempt": {
+      "title": "PracticeAttempt",
+      "description": "Practice question attempt record.",
+      "type": "object",
+      "properties": {
+        "subject": { "type": "string", "maxLength": 80 },
+        "chapter": { "type": "string", "maxLength": 160 },
+        "topic": { "type": "string", "maxLength": 160 },
+        "correct": { "type": "boolean" },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["subject", "correct", "createdAt"]
+    },
+    "StudyNote": {
+      "title": "StudyNote",
+      "description": "Student formula sheet or revision note.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 160 },
+        "subject": { "type": "string", "maxLength": 80 },
+        "content": { "type": "string", "maxLength": 20000 },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["title", "updatedAt"]
+    },
+    "StudyGoal": {
+      "title": "StudyGoal",
+      "description": "Student exam or syllabus milestone goal.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 160 },
+        "target": { "type": "string", "maxLength": 200 },
+        "progress": { "type": "number" },
+        "nextStep": { "type": "string", "maxLength": 200 },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["title", "progress"]
+    },
+    "CustomSubject": {
+      "title": "CustomSubject",
+      "description": "Custom student-added subject and chapters list.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 100 },
+        "chapters": { "type": "array" },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["name", "createdAt"]
+    },
+    "ChapterWorkspaceItem": {
+      "title": "ChapterWorkspaceItem",
+      "description": "Saved AI MCQ, flashcard, key point, or revision note inside a chapter.",
+      "type": "object",
+      "properties": {
+        "workspaceKey": { "type": "string", "maxLength": 240 },
+        "category": { "type": "string", "maxLength": 40 },
+        "text": { "type": "string", "maxLength": 20000 },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["workspaceKey", "category", "text", "createdAt"]
+    },
+    "StudentProject": {
+      "title": "StudentProject",
+      "description": "Student school project created in Project Lab.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 160 },
+        "topic": { "type": "string", "maxLength": 200 },
+        "subject": { "type": "string", "maxLength": 80 },
+        "classLevel": { "type": "string", "maxLength": 20 },
+        "templateId": { "type": "string", "maxLength": 80 },
+        "blocks": { "type": "array" },
+        "research": { "type": "array" },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      }
+    },
+    "MediaAsset": {
+      "title": "MediaAsset",
+      "description": "Uploaded Cloudinary media metadata.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "fileName": { "type": "string", "maxLength": 255 },
+        "fileType": { "type": "string", "maxLength": 120 },
+        "fileSize": { "type": "number" },
+        "resourceType": { "type": "string", "enum": ["image", "video", "raw"] },
+        "publicId": { "type": "string", "maxLength": 300 },
+        "secureUrl": { "type": "string", "maxLength": 600 },
+        "folder": { "type": "string", "maxLength": 60 },
+        "createdAt": { "type": "number" }
+      }
+    },
+    "CommunityPost": {
+      "title": "CommunityPost",
+      "description": "Public student discussion post.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "maxLength": 128 },
+        "authorName": { "type": "string", "maxLength": 80 },
+        "tag": { "type": "string", "maxLength": 60 },
+        "text": { "type": "string", "maxLength": 5000 },
+        "likes": { "type": "number" },
+        "replies": { "type": "number" },
+        "likesBy": { "type": "object" },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["authorId", "createdAt"]
+    },
+    "CommunityComment": {
+      "title": "CommunityComment",
+      "description": "Reply on a community discussion post.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "maxLength": 128 },
+        "authorName": { "type": "string", "maxLength": 80 },
+        "text": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["authorId", "text", "createdAt"]
+    },
+    "StudySpace": {
+      "title": "StudySpace",
+      "description": "Topic-based student study group.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 100 },
+        "slug": { "type": "string", "maxLength": 120 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "category": { "type": "string", "maxLength": 60 },
+        "type": { "type": "string", "enum": ["public", "private", "restricted"] },
+        "memberCount": { "type": "number" },
+        "createdAt": { "type": "number" }
+      }
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "Direct messaging thread between friends.",
+      "type": "object",
+      "properties": {
+        "memberIds": { "type": "array" },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      }
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Message inside a direct conversation.",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string", "maxLength": 128 },
+        "text": { "type": "string", "maxLength": 4000 },
+        "createdAt": { "type": "number" },
+        "editedAt": { "type": "number" }
+      },
+      "required": ["senderId", "text"]
+    },
+    "FriendRequest": {
+      "title": "FriendRequest",
+      "description": "Peer connection request between students.",
+      "type": "object",
+      "properties": {
+        "fromId": { "type": "string", "maxLength": 128 },
+        "toId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["pending", "accepted", "declined"] },
+        "createdAt": { "type": "number" }
+      }
+    },
+    "Friendship": {
+      "title": "Friendship",
+      "description": "Confirmed peer friendship edge.",
+      "type": "object",
+      "properties": {
+        "memberIds": { "type": "array" },
+        "createdAt": { "type": "number" }
+      }
+    },
+    "ModerationReport": {
+      "title": "ModerationReport",
+      "description": "User-submitted moderation report.",
+      "type": "object",
+      "properties": {
+        "reporterId": { "type": "string", "maxLength": 128 },
+        "targetType": { "type": "string", "maxLength": 40 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "reason": { "type": "string", "maxLength": 200 },
+        "details": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["open", "reviewed", "resolved", "dismissed"] },
+        "createdAt": { "type": "number" },
+        "reviewedAt": { "type": "number" },
+        "reviewedBy": { "type": "string", "maxLength": 128 }
+      }
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Owner/admin privilege documents"
+    },
+    "/appConfig/{configId}": {
+      "schema": { "$ref": "#/entities/AppGlobalConfig" },
+      "description": "Global application runtime configuration"
+    },
+    "/adminLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AdminAuditLog" },
+      "description": "Owner action audit trail"
+    },
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Student profile and admin moderation metadata"
+    },
+    "/users/{uid}/studySessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/StudySession" },
+      "description": "Student focus/study session logs"
+    },
+    "/users/{uid}/plannerTasks/{taskId}": {
+      "schema": { "$ref": "#/entities/PlannerTask" },
+      "description": "Student study planner schedule"
+    },
+    "/users/{uid}/chapterProgress/{chapterId}": {
+      "schema": { "$ref": "#/entities/ChapterProgress" },
+      "description": "Chapter completion percentages"
+    },
+    "/users/{uid}/practiceAttempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/PracticeAttempt" },
+      "description": "Practice question history"
+    },
+    "/users/{uid}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/StudyNote" },
+      "description": "Student formula sheets and notes"
+    },
+    "/users/{uid}/goals/{goalId}": {
+      "schema": { "$ref": "#/entities/StudyGoal" },
+      "description": "Exam and syllabus goals"
+    },
+    "/users/{uid}/customSubjects/{subjectId}": {
+      "schema": { "$ref": "#/entities/CustomSubject" },
+      "description": "Student custom subjects"
+    },
+    "/users/{uid}/chapterWorkspace/{itemId}": {
+      "schema": { "$ref": "#/entities/ChapterWorkspaceItem" },
+      "description": "Saved AI MCQs, flashcards, and key points per chapter"
+    },
+    "/users/{uid}/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/StudentProject" },
+      "description": "Project Lab saved student projects"
+    },
+    "/users/{uid}/media/{mediaId}": {
+      "schema": { "$ref": "#/entities/MediaAsset" },
+      "description": "Uploaded user media metadata"
+    },
+    "/posts/{postId}": {
+      "schema": { "$ref": "#/entities/CommunityPost" },
+      "description": "Community feed posts"
+    },
+    "/posts/{postId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/CommunityComment" },
+      "description": "Community post comments"
+    },
+    "/communities/{communityId}": {
+      "schema": { "$ref": "#/entities/StudySpace" },
+      "description": "Study spaces directory"
+    },
+    "/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "Direct messaging conversations"
+    },
+    "/conversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Direct chat messages"
+    },
+    "/friendRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/FriendRequest" },
+      "description": "Student friend requests"
+    },
+    "/friendships/{friendshipId}": {
+      "schema": { "$ref": "#/entities/Friendship" },
+      "description": "Confirmed student friendships"
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/ModerationReport" },
+      "description": "Abuse and content reports queue"
+    }
+  }
+}

@@ -76,16 +76,22 @@ export default function RevisionPage() {
     setLoading(true);
     (async () => {
       try {
-        const [{ realtimeDb }, { get, ref }] = await Promise.all([import("@/lib/firebase"), import("firebase/database")]);
-        const snap = await get(ref(realtimeDb, `users/${uid}`));
+        const [{ db }, { collection, getDocs, limit, query }] = await Promise.all([
+          import("@/lib/firebase"),
+          import("firebase/firestore"),
+        ]);
+        const [attemptSnap, taskSnap, chapterSnap] = await Promise.all([
+          getDocs(query(collection(db, "users", uid, "practiceAttempts"), limit(200))),
+          getDocs(query(collection(db, "users", uid, "plannerTasks"), limit(150))),
+          getDocs(query(collection(db, "users", uid, "chapterProgress"), limit(150))),
+        ]);
         if (!active) return;
-        const val = (snap.exists() ? snap.val() : {}) as Record<string, unknown>;
         const queue: RevisionItem[] = [];
 
         // 1. Weak topics from real practice attempts
-        const attempts = (val.practiceAttempts as Record<string, { subject?: string; chapter?: string; topic?: string; correct?: boolean }> | undefined) || {};
         const topicBuckets: Record<string, { subject: string; topic: string; total: number; correct: number }> = {};
-        Object.values(attempts).forEach((a) => {
+        attemptSnap.docs.forEach((d) => {
+          const a = d.data() as { subject?: string; chapter?: string; topic?: string; correct?: boolean };
           const subject = String(a?.subject || "General");
           const topic = String(a?.chapter || a?.topic || "Practice set");
           const key = `${subject}::${topic}`;
@@ -113,15 +119,15 @@ export default function RevisionPage() {
 
         // 2. Pending planner tasks due today or earlier
         const today = getTodayKey();
-        const tasks = (val.plannerTasks as Record<string, { title?: string; subjectId?: string; date?: string; completed?: boolean }> | undefined) || {};
-        Object.entries(tasks)
-          .filter(([, t]) => !t?.completed && String(t?.date || "") <= today)
+        taskSnap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as { title?: string; subjectId?: string; date?: string; completed?: boolean }) }))
+          .filter((t) => !t?.completed && String(t?.date || "") <= today)
           .slice(0, 6)
-          .forEach(([id, t]) => {
+          .forEach((t) => {
             const subject = String(t?.subjectId || "Study");
             const topic = String(t?.title || "Planned session");
             queue.push({
-              id: `task-${id}`,
+              id: `task-${t.id}`,
               subject,
               topic,
               reason: t?.date === today ? "Due today" : "Overdue task",
@@ -132,9 +138,11 @@ export default function RevisionPage() {
           });
 
         // 3. In-progress chapters (< 100%)
-        const chapters = (val.chapterProgress as Record<string, { progress?: number } | number> | undefined) || {};
-        Object.entries(chapters)
-          .map(([id, raw]) => ({ id, pct: Number(typeof raw === "number" ? raw : raw?.progress ?? 0) }))
+        chapterSnap.docs
+          .map((d) => {
+            const raw = d.data() as { progress?: number };
+            return { id: d.id, pct: Number(raw?.progress ?? 0) };
+          })
           .filter((c) => c.pct > 0 && c.pct < 100)
           .sort((a, b) => a.pct - b.pct)
           .slice(0, 6)

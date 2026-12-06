@@ -1,5 +1,17 @@
-import { get, onValue, push, ref, remove, runTransaction, set, update } from "firebase/database";
-import { realtimeDb } from "./firebase";
+import {
+  addDoc,
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  onSnapshot,
+  query,
+  setDoc,
+} from "firebase/firestore";
+import { db } from "./firebase";
+import { OperationType, handleFirestoreError } from "./firebase-errors";
 
 export type CommunityRecord = {
   id: string;
@@ -17,83 +29,106 @@ export type CommunityRecord = {
   createdAt?: number;
 };
 
-export async function createCommunity(ownerId: string, input: Omit<CommunityRecord, "id" | "ownerId" | "memberCount">) {
+export async function createCommunity(
+  ownerId: string,
+  input: Omit<CommunityRecord, "id" | "ownerId" | "memberCount">,
+) {
   if (!ownerId || !input.name.trim()) throw new Error("Community name is required");
-  const community = push(ref(realtimeDb, "communities"));
-  const id = community.key!;
   const now = Date.now();
-  await update(ref(realtimeDb), {
-    ["communities/" + id]: {
+  try {
+    const communityRef = await addDoc(collection(db, "communities"), {
       ...input,
       name: input.name.trim(),
       ownerId,
       memberCount: 1,
       createdAt: now,
-      members: {
-        [ownerId]: { role: "owner", joinedAt: now },
-      },
-    },
-  });
-  return id;
+    });
+    await setDoc(doc(db, "communities", communityRef.id, "members", ownerId), {
+      role: "owner",
+      joinedAt: now,
+    });
+    return communityRef.id;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, "communities");
+  }
 }
 
 export async function listCommunities(category = "All", maxResults = 30, userId?: string) {
-  const snap = await get(ref(realtimeDb, "communities"));
-  if (!snap.exists()) return [] as CommunityRecord[];
-  const data = snap.val() as Record<string, Record<string, unknown>>;
-  return Object.entries(data)
-    .map(([id, item]) => {
-      const members = item.members;
-      const hasMemberMap = members !== null && typeof members === "object" && !Array.isArray(members);
-      const storedCount = Number(item.memberCount ?? 0);
-      const memberCount = hasMemberMap
-        ? Object.keys(members as Record<string, unknown>).length
-        : Number.isFinite(storedCount) ? storedCount : 0;
-      const isMember = Boolean(
-        userId &&
-        hasMemberMap &&
-        Object.prototype.hasOwnProperty.call(members, userId)
+  try {
+    const snap = await getDocs(query(collection(db, "communities"), limit(Math.max(maxResults, 50))));
+    const items = snap.docs
+      .map((d) => {
+        const item = d.data() as Record<string, unknown>;
+        return {
+          id: d.id,
+          name: String(item.name || "Study Space"),
+          slug: String(item.slug || d.id),
+          description: typeof item.description === "string" ? item.description : undefined,
+          tagline: typeof item.tagline === "string" ? item.tagline : undefined,
+          category: typeof item.category === "string" ? item.category : "Study",
+          type: (item.type as CommunityRecord["type"]) || "public",
+          avatarUrl: typeof item.avatarUrl === "string" ? item.avatarUrl : undefined,
+          bannerUrl: typeof item.bannerUrl === "string" ? item.bannerUrl : undefined,
+          ownerId: String(item.ownerId || ""),
+          memberCount: Math.max(1, Number(item.memberCount ?? 1) || 1),
+          createdAt: Number(item.createdAt ?? 0),
+          isMember: false as boolean,
+        };
+      })
+      .filter((item) => category === "All" || item.category === category)
+      .sort((a, b) => Number(b.createdAt ?? 0) - Number(a.createdAt ?? 0))
+      .slice(0, maxResults);
+
+    if (userId && items.length > 0) {
+      const checks = await Promise.all(
+        items.map((item) =>
+          getDoc(doc(db, "communities", item.id, "members", userId))
+            .then((s) => s.exists())
+            .catch(() => false),
+        ),
       );
-      return { id, ...item, memberCount, isMember } as CommunityRecord;
-    })
-    .filter((item) => category === "All" || item.category === category)
-    .sort((a, b) => Number(b.createdAt ?? 0) - Number(a.createdAt ?? 0))
-    .slice(0, maxResults);
+      items.forEach((item, idx) => {
+        item.isMember = checks[idx] || item.ownerId === userId;
+      });
+    }
+
+    return items;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, "communities");
+  }
 }
 
 export async function joinCommunity(communityId: string, userId: string) {
   if (!communityId || !userId) throw new Error("Invalid community membership");
-  const community = await get(ref(realtimeDb, "communities/" + communityId));
-  if (!community.exists()) throw new Error("Community not found");
+  const commRef = doc(db, "communities", communityId);
+  const commSnap = await getDoc(commRef);
+  if (!commSnap.exists()) throw new Error("Community not found");
 
-  // Membership rules allow a student to write only their own member node.
-  // Keep this transaction scoped to that node instead of updating the
-  // owner-protected community parent and memberCount in the same request.
-  const member = ref(realtimeDb, "communities/" + communityId + "/members/" + userId);
-  const joinedAt = Date.now();
-  const result = await runTransaction(
-    member,
-    (current) => current ?? { role: "member", joinedAt },
-    { applyLocally: false }
-  );
-
-  if (!result.committed) {
-    throw new Error("Could not join community. Please try again.");
+  try {
+    await setDoc(
+      doc(db, "communities", communityId, "members", userId),
+      { role: "member", joinedAt: Date.now() },
+      { merge: true },
+    );
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `communities/${communityId}/members/${userId}`);
   }
 }
 
 export async function leaveCommunity(communityId: string, userId: string) {
   if (!communityId || !userId) throw new Error("Invalid community membership");
-  const community = await get(ref(realtimeDb, "communities/" + communityId));
-  if (!community.exists()) return;
-
-  // A student may remove their own membership node; memberCount is derived
-  // from the members map when communities are listed.
-  await remove(ref(realtimeDb, "communities/" + communityId + "/members/" + userId));
+  try {
+    await deleteDoc(doc(db, "communities", communityId, "members", userId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `communities/${communityId}/members/${userId}`);
+  }
 }
 
-export function subscribeToCommunity(communityId: string, callback: (value: CommunityRecord | null) => void) {
-  return onValue(ref(realtimeDb, "communities/" + communityId), (snap) => {
-    callback(snap.exists() ? ({ id: communityId, ...snap.val() } as CommunityRecord) : null);
+export function subscribeToCommunity(
+  communityId: string,
+  callback: (value: CommunityRecord | null) => void,
+) {
+  return onSnapshot(doc(db, "communities", communityId), (snap) => {
+    callback(snap.exists() ? ({ id: snap.id, ...snap.data() } as CommunityRecord) : null);
   });
 }

@@ -1,7 +1,7 @@
 "use client";
 
-import { get, push, ref, remove, set, serverTimestamp } from "firebase/database";
-import { auth, realtimeDb } from "./firebase";
+import { collection, deleteDoc, doc, getDocs, orderBy, query, setDoc } from "firebase/firestore";
+import { auth, db } from "./firebase";
 
 export type StorageCategory = "profile" | "posts" | "chat" | "study-materials" | "ai";
 export type StorageResourceType = "image" | "video" | "raw";
@@ -107,7 +107,6 @@ function cloudinaryUpload(file: File, signature: Awaited<ReturnType<typeof reque
     form.append("timestamp", String(signature.timestamp));
     form.append("folder", signature.folder);
     form.append("signature", signature.signature);
-    // resource_type is selected by the endpoint above and is intentionally NOT signed.
     xhr.send(form);
   });
 }
@@ -124,23 +123,25 @@ export async function uploadMedia(file: File, category: StorageCategory, onProgr
   const user = auth.currentUser;
   if (!user) throw new Error("Authentication expired during upload.");
 
-  const mediaRef = push(ref(realtimeDb, `users/${user.uid}/media`));
+  const mediaRef = doc(collection(db, "users", user.uid, "media"));
+  const secureUrl = String(result.secure_url ?? "");
+  const thumbnailUrl = thumbnailFromCloudinary(secureUrl, resourceType);
   const metadata: MediaMetadata = {
-    id: mediaRef.key!,
+    id: mediaRef.id,
     ownerId: user.uid,
     fileName: file.name,
     fileType: file.type || "application/octet-stream",
     fileSize: file.size,
     resourceType,
     publicId: String(result.public_id ?? ""),
-    secureUrl: String(result.secure_url ?? ""),
-    thumbnailUrl: thumbnailFromCloudinary(String(result.secure_url ?? ""), resourceType),
+    secureUrl,
+    ...(thumbnailUrl ? { thumbnailUrl } : {}),
     folder: category,
-    createdAt: serverTimestamp(),
+    createdAt: Date.now(),
     status: "ready",
   };
   if (!metadata.publicId || !metadata.secureUrl) throw new Error("Upload completed but media metadata was incomplete.");
-  await set(mediaRef, metadata);
+  await setDoc(mediaRef, metadata);
   return metadata;
 }
 
@@ -154,15 +155,16 @@ export async function deleteMedia(media: Pick<MediaMetadata, "id" | "publicId" |
   const payload = (await response.json().catch(() => ({}))) as { error?: string };
   if (!response.ok) throw new Error(payload.error ?? "Could not delete media.");
   const user = auth.currentUser;
-  if (user) await remove(ref(realtimeDb, `users/${user.uid}/media/${media.id}`));
+  if (user) await deleteDoc(doc(db, "users", user.uid, "media", media.id));
 }
 
 export async function listMyMedia() {
   const user = auth.currentUser;
   if (!user) return [] as MediaMetadata[];
-  const snapshot = await get(ref(realtimeDb, `users/${user.uid}/media`));
-  if (!snapshot.exists()) return [] as MediaMetadata[];
-  return Object.values(snapshot.val() as Record<string, MediaMetadata>).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  const snapshot = await getDocs(
+    query(collection(db, "users", user.uid, "media"), orderBy("createdAt", "desc")),
+  );
+  return snapshot.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<MediaMetadata, "id">) }));
 }
 
 export function optimizeCloudinaryUrl(url: string, width = 1200) {

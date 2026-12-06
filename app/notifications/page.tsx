@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { LakshyaIcon } from "../components/lakshya-icon";
+import { DEFAULT_APP_CONFIG, subscribeToAppConfig, type AppGlobalConfig } from "../../lib/admin-config";
 
 type NotificationItem = {
   id: string;
@@ -34,6 +35,9 @@ export default function NotificationsPage() {
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [readIds, setReadIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
+  const [appConfig, setAppConfig] = useState<AppGlobalConfig>(DEFAULT_APP_CONFIG);
+
+  useEffect(() => subscribeToAppConfig(setAppConfig), []);
 
   useEffect(() => {
     setReadIds(readPersistedIds());
@@ -101,19 +105,21 @@ export default function NotificationsPage() {
     setLoading(true);
     (async () => {
       try {
-        const [{ realtimeDb }, { get, ref }, { listFriendRequests }] = await Promise.all([
+        const [{ db }, { collection, doc, getDoc, getDocs }, { listFriendRequests }] = await Promise.all([
           import("@/lib/firebase"),
-          import("firebase/database"),
+          import("firebase/firestore"),
           import("@/lib/social-graph"),
         ]);
-        const [userSnap, friendReqs] = await Promise.all([
-          get(ref(realtimeDb, `users/${uid}`)),
+        const [userSnap, tasksSnap, attemptsSnap, friendReqs] = await Promise.all([
+          getDoc(doc(db, "users", uid)).catch(() => null),
+          getDocs(collection(db, "users", uid, "plannerTasks")).catch(() => null),
+          getDocs(collection(db, "users", uid, "practiceAttempts")).catch(() => null),
           listFriendRequests(uid, 10).catch(() => ({ incoming: [], outgoing: [] })),
         ]);
         if (!active) return;
 
         const alerts: NotificationItem[] = [];
-        const val = (userSnap.exists() ? userSnap.val() : {}) as Record<string, unknown>;
+        const val = (userSnap?.exists() ? userSnap.data() : {}) as Record<string, unknown>;
         const today = todayStr();
 
         // Incoming friend requests
@@ -129,13 +135,16 @@ export default function NotificationsPage() {
         });
 
         // Due planner tasks
-        const tasks = (val.plannerTasks as Record<string, { title?: string; date?: string; time?: string; completed?: boolean }> | undefined) || {};
-        Object.entries(tasks)
-          .filter(([, t]) => !t?.completed && String(t?.date || "") === today)
+        tasksSnap?.docs
+          .filter((d) => {
+            const t = d.data() as { date?: string; completed?: boolean };
+            return !t?.completed && String(t?.date || "") === today;
+          })
           .slice(0, 5)
-          .forEach(([id, t]) => {
+          .forEach((d) => {
+            const t = d.data() as { title?: string; time?: string };
             alerts.push({
-              id: `plan-${id}`,
+              id: `plan-${d.id}`,
               icon: "calendar",
               title: "Planned for today",
               text: `${t.title || "Study session"}${t.time ? ` at ${t.time}` : ""}`,
@@ -145,9 +154,9 @@ export default function NotificationsPage() {
           });
 
         // Weak topics needing revision
-        const attempts = (val.practiceAttempts as Record<string, { subject?: string; chapter?: string; correct?: boolean }> | undefined) || {};
         const byChapter: Record<string, { subject: string; chapter: string; total: number; correct: number }> = {};
-        Object.values(attempts).forEach((a) => {
+        attemptsSnap?.docs.forEach((d) => {
+          const a = d.data() as { subject?: string; chapter?: string; correct?: boolean };
           const subject = String(a?.subject || "General");
           const chapter = String(a?.chapter || "Practice");
           const k = `${subject}::${chapter}`;
@@ -216,7 +225,22 @@ export default function NotificationsPage() {
     }
   }
 
-  const unreadCount = useMemo(() => items.filter((item) => !readIds.includes(item.id)).length, [items, readIds]);
+  const allItems = useMemo(() => {
+    if (!appConfig.broadcastTitle || !appConfig.broadcastMessage) return items;
+    const broadcastItem: NotificationItem = {
+      id: `broadcast-${appConfig.broadcastAt || 1}`,
+      icon: "bell",
+      title: appConfig.broadcastTitle,
+      text: appConfig.broadcastMessage,
+      time: appConfig.broadcastAt
+        ? new Date(appConfig.broadcastAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" })
+        : "Notice",
+      href: "/",
+    };
+    return [broadcastItem, ...items];
+  }, [appConfig.broadcastAt, appConfig.broadcastMessage, appConfig.broadcastTitle, items]);
+
+  const unreadCount = useMemo(() => allItems.filter((item) => !readIds.includes(item.id)).length, [allItems, readIds]);
 
   return (
     <main className="simple-page">
@@ -256,7 +280,7 @@ export default function NotificationsPage() {
               <p className="muted">Syncing planner tasks, friend requests, and revision cues.</p>
             </div>
           </div>
-        ) : items.length === 0 ? (
+        ) : allItems.length === 0 ? (
           <div className="empty-state">
             <div className="empty-icon">
               <LakshyaIcon name="bell" size={20} />
@@ -270,7 +294,7 @@ export default function NotificationsPage() {
             </Link>
           </div>
         ) : (
-          items.map((item) => {
+          allItems.map((item) => {
             const isRead = readIds.includes(item.id);
             return (
               <div

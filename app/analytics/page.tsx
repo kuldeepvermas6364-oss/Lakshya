@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { get, onValue, ref } from "firebase/database";
-import { auth, realtimeDb } from "../../lib/firebase";
+import { collection, getDocs, limit, query } from "firebase/firestore";
+import { db } from "../../lib/firebase";
 import { subscribeToAuth } from "../../lib/auth";
 
 type Session = { minutes?: number; createdAt?: number };
@@ -14,10 +14,6 @@ function getStreak(dates: Set<string>) {
   const cursor = new Date(); cursor.setHours(0, 0, 0, 0); let streak = 0;
   while (dates.has(dateKey(cursor))) { streak += 1; cursor.setDate(cursor.getDate() - 1); }
   return streak;
-}
-function records<T>(value: unknown): T[] {
-  if (!value || typeof value !== "object") return [];
-  return Object.values(value as Record<string, T>);
 }
 
 export default function AnalyticsPage() {
@@ -32,15 +28,14 @@ export default function AnalyticsPage() {
     if (!user) { setSessions([]); setAttempts([]); setTasks([]); setLoading(false); return; }
     setLoading(true);
     try {
-      const base = `users/${user.uid}`;
       const [sessionSnap, attemptSnap, taskSnap] = await Promise.all([
-        get(ref(realtimeDb, `${base}/studySessions`)),
-        get(ref(realtimeDb, `${base}/practiceAttempts`)),
-        get(ref(realtimeDb, `${base}/plannerTasks`)),
+        getDocs(query(collection(db, "users", user.uid, "studySessions"), limit(300))),
+        getDocs(query(collection(db, "users", user.uid, "practiceAttempts"), limit(300))),
+        getDocs(query(collection(db, "users", user.uid, "plannerTasks"), limit(300))),
       ]);
-      setSessions(records<Session>(sessionSnap.val()));
-      setAttempts(records<Attempt>(attemptSnap.val()));
-      setTasks(records<Task>(taskSnap.val()));
+      setSessions(sessionSnap.docs.map((d) => d.data() as Session));
+      setAttempts(attemptSnap.docs.map((d) => d.data() as Attempt));
+      setTasks(taskSnap.docs.map((d) => d.data() as Task));
     } catch (error) { console.warn("Lakshya analytics load skipped:", error); }
     finally { setLoading(false); }
   }), []);

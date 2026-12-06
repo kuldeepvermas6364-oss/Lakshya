@@ -4,8 +4,12 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { LakshyaIcon } from "../../components/lakshya-icon";
 import { onAuthStateChanged, type User } from "firebase/auth";
-import { onValue, ref, remove, set } from "firebase/database";
-import { auth, realtimeDb } from "../../../lib/firebase";
+import { auth } from "../../../lib/firebase";
+import {
+  deleteChapterWorkspaceItem,
+  saveChapterWorkspaceItem,
+  subscribeToChapterWorkspaceItems,
+} from "../../../lib/study-storage";
 
 type Category = "mcq" | "flashcards" | "keyPoints" | "quickRevision";
 type SavedItem = { id: string; text: string; createdAt: number };
@@ -79,7 +83,21 @@ export default function ChapterWorkspacePage() {
 
   useEffect(() => {
     if (!user) { setWorkspace(emptyWorkspace()); return; }
-    return onValue(ref(realtimeDb, `users/${user.uid}/chapterWorkspace/${workspaceKey}`), snap => setWorkspace({ ...emptyWorkspace(), ...(snap.exists() ? snap.val() : {}) }), () => setMessage("Saved items load नहीं हो सके / Saved items could not be loaded."));
+    return subscribeToChapterWorkspaceItems(
+      user.uid,
+      workspaceKey,
+      (items) => {
+        const next = emptyWorkspace();
+        items.forEach((item) => {
+          const cat = item.category as Category;
+          if (cat in next) {
+            next[cat][item.id] = { id: item.id, text: item.text, createdAt: item.createdAt };
+          }
+        });
+        setWorkspace(next);
+      },
+      () => setMessage("Saved items load नहीं हो सके / Saved items could not be loaded."),
+    );
   }, [user, workspaceKey]);
 
   function focusAI() {
@@ -110,8 +128,7 @@ export default function ChapterWorkspacePage() {
     if (!user) { setMessage("पहले Sign in करें / Please sign in to save your study material."); return; }
     if (!text.trim()) return;
     setSaving(true);
-    const item = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, text: text.trim(), createdAt: Date.now() };
-    try { await set(ref(realtimeDb, `users/${user.uid}/chapterWorkspace/${workspaceKey}/${category}/${item.id}`), item); setMessage(`Saved / सेव हुआ: ${labels[category]} — ${chapter} के अंदर सुरक्षित रहेगा।`); }
+    try { await saveChapterWorkspaceItem(user.uid, workspaceKey, category, text); setMessage(`Saved / सेव हुआ: ${labels[category]} — ${chapter} के अंदर सुरक्षित रहेगा।`); }
     catch (e) { setMessage(e instanceof Error ? e.message : "Could not save / सेव नहीं हो सका।"); }
     finally { setSaving(false); }
   }
@@ -134,7 +151,7 @@ export default function ChapterWorkspacePage() {
 
   async function deleteItem(category: Category, id: string) {
     if (!user) return;
-    try { await remove(ref(realtimeDb, `users/${user.uid}/chapterWorkspace/${workspaceKey}/${category}/${id}`)); setMessage(`Removed / हटाया गया: ${labels[category]}.`); }
+    try { await deleteChapterWorkspaceItem(user.uid, id); setMessage(`Removed / हटाया गया: ${labels[category]}.`); }
     catch (e) { setMessage(e instanceof Error ? e.message : "Could not delete / हटाया नहीं जा सका।"); }
   }
 

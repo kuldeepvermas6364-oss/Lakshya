@@ -1,9 +1,20 @@
-import { ref, push, set, update, remove, get, query, orderByChild } from "firebase/database";
-import { realtimeDb } from "./firebase";
+import {
+  addDoc,
+  collection,
+  deleteDoc,
+  doc,
+  getDocs,
+  onSnapshot,
+  orderBy,
+  query,
+  setDoc,
+  updateDoc,
+  where,
+} from "firebase/firestore";
+import { db } from "./firebase";
+import { OperationType, handleFirestoreError } from "./firebase-errors";
 
-const userPath = (uid: string) => `users/${uid}`;
-
-type SavedQuizRecord = {
+export type SavedQuizRecord = {
   id: string;
   subject?: string;
   chapter?: string;
@@ -16,68 +27,249 @@ type SavedQuizRecord = {
   savedAt?: number;
 };
 
+export type ChapterWorkspaceItem = {
+  id: string;
+  workspaceKey: string;
+  category: string;
+  text: string;
+  createdAt: number;
+};
+
 export async function saveStudySession(uid: string, subjectId: string, minutes: number) {
   if (!uid || minutes <= 0) throw new Error("Invalid study session");
-  const item = push(ref(realtimeDb, `${userPath(uid)}/studySessions`));
-  await set(item, { subjectId, minutes, createdAt: Date.now() });
-  return item;
+  try {
+    return await addDoc(collection(db, "users", uid, "studySessions"), {
+      subjectId,
+      minutes,
+      createdAt: Date.now(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, `users/${uid}/studySessions`);
+  }
 }
 
-export async function savePracticeAttempt(uid: string, data: { subject: string; chapter: string; topic?: string; correct: boolean }) {
+export async function savePracticeAttempt(
+  uid: string,
+  data: { subject: string; chapter: string; topic?: string; correct: boolean },
+) {
   if (!uid) throw new Error("Sign in required");
-  const item = push(ref(realtimeDb, `${userPath(uid)}/practiceAttempts`));
-  await set(item, { ...data, createdAt: Date.now() });
-  return item;
+  try {
+    return await addDoc(collection(db, "users", uid, "practiceAttempts"), {
+      ...data,
+      createdAt: Date.now(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, `users/${uid}/practiceAttempts`);
+  }
 }
 
-export async function saveSavedQuiz(uid: string, quiz: { id: string; subject: string; chapter: string; topic: string; language: string; difficulty: string; questions: unknown[]; durationMinutes: number; createdAt: number }) {
+export async function saveSavedQuiz(
+  uid: string,
+  quiz: {
+    id: string;
+    subject: string;
+    chapter: string;
+    topic: string;
+    language: string;
+    difficulty: string;
+    questions: unknown[];
+    durationMinutes: number;
+    createdAt: number;
+  },
+) {
   if (!uid || !quiz.id) throw new Error("Sign in required");
-  const quizRef = ref(realtimeDb, `${userPath(uid)}/savedQuizzes/${quiz.id}`);
-  await set(quizRef, { ...quiz, savedAt: Date.now() });
-  return quizRef;
+  const quizRef = doc(db, "users", uid, "savedQuizzes", quiz.id);
+  try {
+    await setDoc(quizRef, { ...quiz, savedAt: Date.now() });
+    return quizRef;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `users/${uid}/savedQuizzes/${quiz.id}`);
+  }
 }
 
 export async function listSavedQuizzes(uid: string): Promise<SavedQuizRecord[]> {
   if (!uid) throw new Error("Sign in required");
-  const snap = await get(query(ref(realtimeDb, `${userPath(uid)}/savedQuizzes`), orderByChild("createdAt")));
-  if (!snap.exists()) return [];
-
-  const data = snap.val() as Record<string, Omit<SavedQuizRecord, "id">>;
-  return Object.entries(data)
-    .map(([id, item]) => ({ id, ...item }))
-    .sort((a, b) => Number(b.createdAt ?? 0) - Number(a.createdAt ?? 0));
+  try {
+    const snap = await getDocs(
+      query(collection(db, "users", uid, "savedQuizzes"), orderBy("createdAt", "desc")),
+    );
+    return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<SavedQuizRecord, "id">) }));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, `users/${uid}/savedQuizzes`);
+  }
 }
 
-export async function savePlannerTask(uid: string, task: { title: string; subjectId?: string; date: string; time?: string; durationMinutes: number; completed?: boolean }) {
+export async function savePlannerTask(
+  uid: string,
+  task: {
+    title: string;
+    subjectId?: string;
+    date: string;
+    time?: string;
+    durationMinutes: number;
+    completed?: boolean;
+  },
+) {
   if (!uid || !task.title.trim()) throw new Error("Invalid planner task");
-  const item = push(ref(realtimeDb, `${userPath(uid)}/plannerTasks`));
-  await set(item, { ...task, completed: Boolean(task.completed), createdAt: Date.now(), updatedAt: Date.now() });
-  return item;
+  const now = Date.now();
+  try {
+    return await addDoc(collection(db, "users", uid, "plannerTasks"), {
+      ...task,
+      completed: Boolean(task.completed),
+      createdAt: now,
+      updatedAt: now,
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, `users/${uid}/plannerTasks`);
+  }
 }
 
-export async function updatePlannerTask(uid: string, taskId: string, data: { completed?: boolean; title?: string; subjectId?: string; date?: string; time?: string; durationMinutes?: number }) {
+export async function updatePlannerTask(
+  uid: string,
+  taskId: string,
+  data: {
+    completed?: boolean;
+    title?: string;
+    subjectId?: string;
+    date?: string;
+    time?: string;
+    durationMinutes?: number;
+  },
+) {
   if (!uid || !taskId) throw new Error("Invalid planner task");
-  return update(ref(realtimeDb, `${userPath(uid)}/plannerTasks/${taskId}`), { ...data, updatedAt: Date.now() });
+  try {
+    await updateDoc(doc(db, "users", uid, "plannerTasks", taskId), {
+      ...data,
+      updatedAt: Date.now(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `users/${uid}/plannerTasks/${taskId}`);
+  }
 }
 
 export async function deletePlannerTask(uid: string, taskId: string) {
   if (!uid || !taskId) throw new Error("Invalid planner task");
-  return remove(ref(realtimeDb, `${userPath(uid)}/plannerTasks/${taskId}`));
+  try {
+    await deleteDoc(doc(db, "users", uid, "plannerTasks", taskId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `users/${uid}/plannerTasks/${taskId}`);
+  }
 }
 
 export async function updateChapterProgress(uid: string, chapterId: string, progress: number) {
+  if (!uid || !chapterId) throw new Error("Sign in required");
   const safe = Math.max(0, Math.min(100, Math.round(progress)));
-  return set(ref(realtimeDb, `${userPath(uid)}/chapterProgress/${chapterId}`), { progress: safe, updatedAt: Date.now() });
+  try {
+    await setDoc(
+      doc(db, "users", uid, "chapterProgress", chapterId),
+      { progress: safe, updatedAt: Date.now() },
+      { merge: true },
+    );
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `users/${uid}/chapterProgress/${chapterId}`);
+  }
+}
+
+export function subscribeToChapterProgress(
+  uid: string,
+  onData: (progress: Record<string, number>) => void,
+  onError?: (error: Error) => void,
+) {
+  return onSnapshot(
+    collection(db, "users", uid, "chapterProgress"),
+    (snap) => {
+      const next: Record<string, number> = {};
+      snap.docs.forEach((d) => {
+        const val = d.data() as { progress?: number };
+        next[d.id] = Math.max(0, Math.min(100, Number(val?.progress ?? 0) || 0));
+      });
+      onData(next);
+    },
+    (err) => onError?.(err),
+  );
 }
 
 export async function updateStudyProfile(uid: string, data: Record<string, unknown>) {
-  return update(ref(realtimeDb, `${userPath(uid)}`), { ...data, updatedAt: Date.now() });
+  const safeData: Record<string, unknown> = { ...data, updatedAt: Date.now() };
+  delete safeData.role;
+  delete safeData.suspended;
+  delete safeData.proAccess;
+  try {
+    await setDoc(doc(db, "users", uid), safeData, { merge: true });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `users/${uid}`);
+  }
 }
-
 
 export async function saveStudyNote(uid: string, note: { title: string; content: string; subject?: string }) {
   if (!uid || !note.title.trim()) throw new Error("Invalid note");
-  const item = push(ref(realtimeDb, `${userPath(uid)}/notes`));
-  await set(item, { ...note, createdAt: Date.now(), updatedAt: Date.now() });
-  return item;
+  const now = Date.now();
+  try {
+    return await addDoc(collection(db, "users", uid, "notes"), {
+      title: note.title.trim(),
+      content: note.content,
+      subject: note.subject || "General",
+      createdAt: now,
+      updatedAt: now,
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, `users/${uid}/notes`);
+  }
+}
+
+export function subscribeToChapterWorkspaceItems(
+  uid: string,
+  workspaceKey: string,
+  onData: (items: ChapterWorkspaceItem[]) => void,
+  onError?: (error: Error) => void,
+) {
+  return onSnapshot(
+    query(collection(db, "users", uid, "chapterWorkspace"), where("workspaceKey", "==", workspaceKey)),
+    (snap) => {
+      const items = snap.docs
+        .map((d) => {
+          const data = d.data() as Partial<ChapterWorkspaceItem>;
+          return {
+            id: d.id,
+            workspaceKey: String(data.workspaceKey || workspaceKey),
+            category: String(data.category || ""),
+            text: String(data.text || ""),
+            createdAt: Number(data.createdAt || 0),
+          };
+        })
+        .sort((a, b) => b.createdAt - a.createdAt);
+      onData(items);
+    },
+    (err) => onError?.(err),
+  );
+}
+
+export async function saveChapterWorkspaceItem(
+  uid: string,
+  workspaceKey: string,
+  category: string,
+  text: string,
+) {
+  if (!uid) throw new Error("Sign in required");
+  const clean = text.trim();
+  if (!clean) throw new Error("Cannot save empty item");
+  try {
+    return await addDoc(collection(db, "users", uid, "chapterWorkspace"), {
+      workspaceKey,
+      category,
+      text: clean,
+      createdAt: Date.now(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, `users/${uid}/chapterWorkspace`);
+  }
+}
+
+export async function deleteChapterWorkspaceItem(uid: string, itemId: string) {
+  if (!uid || !itemId) throw new Error("Invalid workspace item");
+  try {
+    await deleteDoc(doc(db, "users", uid, "chapterWorkspace", itemId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `users/${uid}/chapterWorkspace/${itemId}`);
+  }
 }

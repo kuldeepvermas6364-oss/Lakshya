@@ -179,36 +179,39 @@ export default function SubjectsPage() {
     let stopCustom = () => {};
     (async () => {
       try {
-        const [{ realtimeDb }, { onValue, ref }] = await Promise.all([import("@/lib/firebase"), import("firebase/database")]);
+        const [{ db }, { collection, limit, onSnapshot, query }, { subscribeToChapterProgress }] = await Promise.all([
+          import("@/lib/firebase"),
+          import("firebase/firestore"),
+          import("@/lib/study-storage"),
+        ]);
         if (!active) return;
-        stopProg = onValue(ref(realtimeDb, `users/${uid}/chapterProgress`), (snap) => {
-          if (!active) return;
-          const next: Record<string, number> = {};
-          if (snap.exists()) {
-            Object.entries(snap.val() as Record<string, unknown>).forEach(([id, value]) => {
-              next[id] = Math.max(0, Math.min(100, Number((value as { progress?: number })?.progress ?? value) || 0));
-            });
-          }
-          setProgress(next);
-        });
-        stopCustom = onValue(ref(realtimeDb, `users/${uid}/customSubjects`), (snap) => {
-          if (!active) return;
-          if (!snap.exists()) {
-            setCustomSubjects([]);
-            return;
-          }
-          const raw = snap.val() as Record<string, { name?: string; chapters?: string[] }>;
-          setCustomSubjects(
-            Object.entries(raw).map(([id, item]) => ({
-              id,
-              name: String(item.name || "Custom Subject"),
-              code: String(item.name || "SUB").slice(0, 4).toUpperCase(),
-              icon: "book",
-              chapters: Array.isArray(item.chapters) ? item.chapters : [],
-              isCustom: true,
-            })),
-          );
-        });
+        stopProg = subscribeToChapterProgress(
+          uid,
+          (next) => {
+            if (active) setProgress(next);
+          },
+          () => {},
+        );
+        stopCustom = onSnapshot(
+          query(collection(db, "users", uid, "customSubjects"), limit(50)),
+          (snap) => {
+            if (!active) return;
+            setCustomSubjects(
+              snap.docs.map((d) => {
+                const item = d.data() as { name?: string; chapters?: string[] };
+                return {
+                  id: d.id,
+                  name: String(item.name || "Custom Subject"),
+                  code: String(item.name || "SUB").slice(0, 4).toUpperCase(),
+                  icon: "book",
+                  chapters: Array.isArray(item.chapters) ? item.chapters : [],
+                  isCustom: true,
+                };
+              }),
+            );
+          },
+          () => {},
+        );
       } catch {
         // ignore offline errors
       }
@@ -240,9 +243,12 @@ export default function SubjectsPage() {
     };
     try {
       if (uid) {
-        const [{ realtimeDb }, { push, ref, set }] = await Promise.all([import("@/lib/firebase"), import("firebase/database")]);
-        const node = push(ref(realtimeDb, `users/${uid}/customSubjects`));
-        await set(node, { name: entry.name, chapters: entry.chapters, createdAt: Date.now() });
+        const [{ db }, { addDoc, collection }] = await Promise.all([import("@/lib/firebase"), import("firebase/firestore")]);
+        await addDoc(collection(db, "users", uid, "customSubjects"), {
+          name: entry.name,
+          chapters: entry.chapters,
+          createdAt: Date.now(),
+        });
       } else {
         const next = [...customSubjects, entry];
         setCustomSubjects(next);
@@ -258,8 +264,8 @@ export default function SubjectsPage() {
 
   async function removeCustomSubject(id: string) {
     if (uid) {
-      const [{ realtimeDb }, { ref, remove }] = await Promise.all([import("@/lib/firebase"), import("firebase/database")]);
-      await remove(ref(realtimeDb, `users/${uid}/customSubjects/${id}`));
+      const [{ db }, { deleteDoc, doc }] = await Promise.all([import("@/lib/firebase"), import("firebase/firestore")]);
+      await deleteDoc(doc(db, "users", uid, "customSubjects", id));
     } else {
       const next = customSubjects.filter((s) => s.id !== id);
       setCustomSubjects(next);

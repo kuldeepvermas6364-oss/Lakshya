@@ -108,22 +108,27 @@ export default function PlannerPage() {
     setError("");
     (async () => {
       try {
-        const [{ realtimeDb }, { onValue, ref }] = await Promise.all([import("@/lib/firebase"), import("firebase/database")]);
+        const [{ db }, { collection, limit, onSnapshot, query }] = await Promise.all([
+          import("@/lib/firebase"),
+          import("firebase/firestore"),
+        ]);
         if (!alive) return;
-        unsubDb = onValue(
-          ref(realtimeDb, `users/${uid}/plannerTasks`),
+        unsubDb = onSnapshot(
+          query(collection(db, "users", uid, "plannerTasks"), limit(200)),
           (snap) => {
             if (!alive) return;
-            const raw = snap.exists() ? (snap.val() as Record<string, Omit<Task, "id">>) : {};
-            const list = Object.entries(raw).map(([id, item]) => ({
-              id,
-              title: String(item.title ?? ""),
-              subjectId: item.subjectId,
-              date: String(item.date ?? today()),
-              time: item.time,
-              durationMinutes: Number(item.durationMinutes ?? 60),
-              completed: Boolean(item.completed),
-            }));
+            const list = snap.docs.map((d) => {
+              const item = d.data() as Omit<Task, "id">;
+              return {
+                id: d.id,
+                title: String(item.title ?? ""),
+                subjectId: item.subjectId,
+                date: String(item.date ?? today()),
+                time: item.time,
+                durationMinutes: Number(item.durationMinutes ?? 60),
+                completed: Boolean(item.completed),
+              };
+            });
             setAllTasks(list);
             setLoading(false);
           },

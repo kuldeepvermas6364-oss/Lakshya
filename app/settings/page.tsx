@@ -2,8 +2,8 @@
 import { useEffect, useState } from "react";
 import { onAuthStateChanged, sendPasswordResetEmail, signOut } from "firebase/auth";
 import { LakshyaIcon } from "../components/lakshya-icon";
-import { ref, set } from "firebase/database";
-import { auth, realtimeDb } from "../../lib/firebase";
+import { doc, getDoc, setDoc } from "firebase/firestore";
+import { auth, db } from "../../lib/firebase";
 
 const LAKSHYA_LANGUAGES = [
  {code:"hi-en",name:"Hindi + English",native:"हिन्दी + English"},
@@ -25,10 +25,10 @@ const LAKSHYA_LANGUAGES = [
 export default function SettingsPage(){
  const [uid,setUid]=useState<string|null>(null); const [email,setEmail]=useState(""); const [saving,setSaving]=useState(false); const [message,setMessage]=useState("");
  const [privacy,setPrivacy]=useState({profile:true,messages:true}); const [notifications,setNotifications]=useState({community:true,study:true,ai:true}); const [appearance,setAppearance]=useState("system"); const [language,setLanguage]=useState("hi-en");
- useEffect(()=>onAuthStateChanged(auth,u=>{setUid(u?.uid||null);setEmail(u?.email||""); if(u) import("../../lib/firebase").then(()=>{});}),[]);
+ useEffect(()=>onAuthStateChanged(auth,u=>{setUid(u?.uid||null);setEmail(u?.email||""); if(u){ getDoc(doc(db,"users",u.uid,"settings","preferences")).then(snap=>{ if(!snap.exists()) return; const x=snap.data() as {privacy?:typeof privacy;notifications?:typeof notifications;appearance?:string;language?:string}; if(x.privacy) setPrivacy(x.privacy); if(x.notifications) setNotifications(x.notifications); if(x.appearance) setAppearance(x.appearance); if(x.language) setLanguage(x.language); }).catch(()=>undefined); }}),[]);
  useEffect(()=>{const saved=localStorage.getItem("lakshya_settings");if(saved)try{const x=JSON.parse(saved);setPrivacy(x.privacy||privacy);setNotifications(x.notifications||notifications);setAppearance(x.appearance||"system");setLanguage(x.language||"hi-en")}catch{}},[]);
  function persist(next:any){localStorage.setItem("lakshya_settings",JSON.stringify(next));localStorage.setItem("lakshya_ai_language",next.language||"hi-en");setMessage("Settings saved.");}
- async function save(){setSaving(true);setMessage("");const data={privacy,notifications,appearance,language};persist(data);if(uid)try{await set(ref(realtimeDb,`users/${uid}/settings`),data)}catch(e){setMessage(e instanceof Error?e.message:"Settings saved locally; cloud sync failed.")}finally{setSaving(false)}}
+ async function save(){setSaving(true);setMessage("");const data={privacy,notifications,appearance,language,updatedAt:Date.now()};persist(data);if(uid)try{await setDoc(doc(db,"users",uid,"settings","preferences"),data,{merge:true})}catch(e){setMessage(e instanceof Error?e.message:"Settings saved locally; cloud sync failed.")}finally{setSaving(false)}}
  async function resetPassword(){if(!email){setMessage("Please sign in first.");return}try{await sendPasswordResetEmail(auth,email);setMessage("Password reset email sent.")}catch(e){setMessage(e instanceof Error?e.message:"Could not send reset email.")}}
  async function logout(){await signOut(auth);window.location.href="/auth/sign-in"}
  return <main className="settings"><header><a href="/" className="back"><LakshyaIcon name="chevron-left" size={15}/> Dashboard</a><p className="eyebrow">LAKSHYA CONTROL CENTER</p><h1>Settings</h1><p>Account, privacy, notifications and your study experience — all in one place.</p></header>

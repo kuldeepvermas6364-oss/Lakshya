@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { LakshyaIcon } from "../components/lakshya-icon";
+import { DEFAULT_APP_CONFIG, subscribeToAppConfig, type AppGlobalConfig } from "../../lib/admin-config";
 
 const WAITLIST_KEY = "lakshya_pro_waitlist_v1";
 
@@ -10,6 +11,9 @@ export default function PremiumPage() {
   const [uid, setUid] = useState<string | null>(null);
   const [joinedWaitlist, setJoinedWaitlist] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [appConfig, setAppConfig] = useState<AppGlobalConfig>(DEFAULT_APP_CONFIG);
+
+  useEffect(() => subscribeToAppConfig(setAppConfig), []);
 
   useEffect(() => {
     try {
@@ -21,18 +25,18 @@ export default function PremiumPage() {
     let stopAuth = () => {};
     (async () => {
       try {
-        const [{ auth, realtimeDb }, { onAuthStateChanged }, { get, ref }] = await Promise.all([
+        const [{ auth, db }, { onAuthStateChanged }, { doc, getDoc }] = await Promise.all([
           import("@/lib/firebase"),
           import("firebase/auth"),
-          import("firebase/database"),
+          import("firebase/firestore"),
         ]);
         if (!active) return;
         stopAuth = onAuthStateChanged(auth, async (user) => {
           if (!active) return;
           setUid(user?.uid ?? null);
           if (user) {
-            const snap = await get(ref(realtimeDb, `users/${user.uid}/proWaitlist`)).catch(() => null);
-            if (active && snap?.exists()) setJoinedWaitlist(Boolean(snap.val()?.joined ?? snap.val()));
+            const snap = await getDoc(doc(db, "users", user.uid, "proWaitlist", "status")).catch(() => null);
+            if (active && snap?.exists()) setJoinedWaitlist(Boolean(snap.data()?.joined ?? false));
           }
         });
       } catch {
@@ -51,8 +55,8 @@ export default function PremiumPage() {
     try {
       localStorage.setItem(WAITLIST_KEY, next ? "1" : "0");
       if (uid) {
-        const [{ realtimeDb }, { ref, set }] = await Promise.all([import("@/lib/firebase"), import("firebase/database")]);
-        await set(ref(realtimeDb, `users/${uid}/proWaitlist`), { joined: next, updatedAt: Date.now() });
+        const [{ db }, { doc, setDoc }] = await Promise.all([import("@/lib/firebase"), import("firebase/firestore")]);
+        await setDoc(doc(db, "users", uid, "proWaitlist", "status"), { joined: next, updatedAt: Date.now() }, { merge: true });
       }
       setJoinedWaitlist(next);
     } finally {
@@ -123,16 +127,20 @@ export default function PremiumPage() {
             <p className="eyebrow" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
               <LakshyaIcon name="crown" size={14} /> LAKSHYA PRO EARLY ACCESS
             </p>
-            <h2 style={{ margin: "6px 0 8px" }}>Offline Study Packs & Custom Mock Exam Engine</h2>
+            <h2 style={{ margin: "6px 0 8px" }}>{appConfig.proHeadline || "Offline Study Packs & Custom Mock Exam Engine"}</h2>
             <p className="muted" style={{ margin: 0 }}>
               Reserve early access for unlimited high-resolution concept diagrams, printable full-length JEE mock tests, and offline PDF sync.
             </p>
           </div>
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-            <button className={joinedWaitlist ? "secondary" : "primary"} onClick={toggleWaitlist} disabled={saving}>
-              <LakshyaIcon name={joinedWaitlist ? "check" : "sparkles"} size={15} />
-              {saving ? "Saving..." : joinedWaitlist ? "On Early Access List" : "Join Pro Early Access"}
-            </button>
+            {appConfig.proEarlyAccessOpen ? (
+              <button className={joinedWaitlist ? "secondary" : "primary"} onClick={toggleWaitlist} disabled={saving}>
+                <LakshyaIcon name={joinedWaitlist ? "check" : "sparkles"} size={15} />
+                {saving ? "Saving..." : joinedWaitlist ? "On Early Access List" : "Join Pro Early Access"}
+              </button>
+            ) : (
+              <span className="tag">Early Access Waitlist Paused</span>
+            )}
             <Link href="/study" className="secondary">
               Continue studying <LakshyaIcon name="arrow-right" size={14} />
             </Link>

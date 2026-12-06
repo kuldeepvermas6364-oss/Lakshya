@@ -90,22 +90,27 @@ export default function GoalsPage() {
     setLoading(true);
     (async () => {
       try {
-        const [{ realtimeDb }, { onValue, ref }] = await Promise.all([import("@/lib/firebase"), import("firebase/database")]);
+        const [{ db }, { collection, limit, onSnapshot, query }] = await Promise.all([
+          import("@/lib/firebase"),
+          import("firebase/firestore"),
+        ]);
         if (!active) return;
-        stopDb = onValue(
-          ref(realtimeDb, `users/${uid}/goals`),
+        stopDb = onSnapshot(
+          query(collection(db, "users", uid, "goals"), limit(100)),
           (snap) => {
             if (!active) return;
-            const raw = snap.exists() ? (snap.val() as Record<string, Omit<GoalItem, "id">>) : {};
-            const list = Object.entries(raw)
-              .map(([id, item]) => ({
-                id,
-                title: String(item.title ?? ""),
-                target: String(item.target ?? "Personal target"),
-                progress: Math.max(0, Math.min(100, Number(item.progress ?? 0))),
-                nextStep: String(item.nextStep ?? "Continue next study block"),
-                updatedAt: Number(item.updatedAt ?? 0),
-              }))
+            const list = snap.docs
+              .map((d) => {
+                const item = d.data() as Omit<GoalItem, "id">;
+                return {
+                  id: d.id,
+                  title: String(item.title ?? ""),
+                  target: String(item.target ?? "Personal target"),
+                  progress: Math.max(0, Math.min(100, Number(item.progress ?? 0))),
+                  nextStep: String(item.nextStep ?? "Continue next study block"),
+                  updatedAt: Number(item.updatedAt ?? 0),
+                };
+              })
               .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
             setGoals(list);
             setLoading(false);
@@ -144,9 +149,8 @@ export default function GoalsPage() {
     };
     try {
       if (uid) {
-        const [{ realtimeDb }, { push, ref, set }] = await Promise.all([import("@/lib/firebase"), import("firebase/database")]);
-        const node = push(ref(realtimeDb, `users/${uid}/goals`));
-        await set(node, payload);
+        const [{ db }, { addDoc, collection }] = await Promise.all([import("@/lib/firebase"), import("firebase/firestore")]);
+        await addDoc(collection(db, "users", uid, "goals"), payload);
       } else {
         const next = [{ id: `goal-${Date.now()}`, ...payload }, ...goals];
         setGoals(next);
@@ -168,8 +172,8 @@ export default function GoalsPage() {
     const clamped = Math.max(0, Math.min(100, Math.round(nextProgress)));
     try {
       if (uid) {
-        const [{ realtimeDb }, { ref, update }] = await Promise.all([import("@/lib/firebase"), import("firebase/database")]);
-        await update(ref(realtimeDb, `users/${uid}/goals/${goal.id}`), { progress: clamped, updatedAt: Date.now() });
+        const [{ db }, { doc, updateDoc }] = await Promise.all([import("@/lib/firebase"), import("firebase/firestore")]);
+        await updateDoc(doc(db, "users", uid, "goals", goal.id), { progress: clamped, updatedAt: Date.now() });
       } else {
         const next = goals.map((g) => (g.id === goal.id ? { ...g, progress: clamped, updatedAt: Date.now() } : g));
         setGoals(next);
@@ -183,8 +187,8 @@ export default function GoalsPage() {
   async function deleteGoal(goalId: string) {
     try {
       if (uid) {
-        const [{ realtimeDb }, { ref, remove }] = await Promise.all([import("@/lib/firebase"), import("firebase/database")]);
-        await remove(ref(realtimeDb, `users/${uid}/goals/${goalId}`));
+        const [{ db }, { deleteDoc, doc }] = await Promise.all([import("@/lib/firebase"), import("firebase/firestore")]);
+        await deleteDoc(doc(db, "users", uid, "goals", goalId));
       } else {
         const next = goals.filter((g) => g.id !== goalId);
         setGoals(next);

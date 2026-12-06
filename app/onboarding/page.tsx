@@ -3,8 +3,8 @@
 import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { onAuthStateChanged } from "firebase/auth";
-import { ref, update } from "firebase/database";
-import { auth, realtimeDb } from "../../lib/firebase";
+import { doc, setDoc } from "firebase/firestore";
+import { auth, db } from "../../lib/firebase";
 import { LakshyaIcon } from "../components/lakshya-icon";
 
 const subjects = ["Physics", "Chemistry", "Mathematics", "Biology", "English"];
@@ -32,10 +32,10 @@ export default function OnboardingPage() {
     event.preventDefault(); if (!userId || selected.length === 0) return setError("Select at least one subject.");
     setBusy(true); setError("");
     try {
-      await update(ref(realtimeDb, `users/${userId}`), {
+      await setDoc(doc(db, "users", userId), {
         className, examGoal: goal, subjects: selected, dailyStudyMinutes: dailyMinutes,
         onboardingComplete: true, updatedAt: Date.now(),
-      });
+      }, { merge: true });
       router.replace("/");
     } catch { setError("Could not save your setup. Please try again."); } finally { setBusy(false); }
   }

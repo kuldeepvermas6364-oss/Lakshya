@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import firebaseAppletConfig from "../firebase-applet-config.json";
 
 const ALLOWED_FOLDERS = new Set([
   "profile",
@@ -24,7 +25,8 @@ export function normalizeStorageFolder(value: unknown) {
 
 export async function verifyFirebaseIdToken(idToken: string) {
   if (!idToken) throw new Error("Authentication required.");
-  const apiKey = requireEnv("NEXT_PUBLIC_FIREBASE_API_KEY");
+  const apiKey = process.env.NEXT_PUBLIC_FIREBASE_API_KEY || firebaseAppletConfig.apiKey;
+  if (!apiKey) throw new Error("NEXT_PUBLIC_FIREBASE_API_KEY is not configured.");
   const response = await fetch(
     `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(apiKey)}`,
     {

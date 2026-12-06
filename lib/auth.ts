@@ -1,4 +1,5 @@
 import {
+  browserPopupRedirectResolver,
   createUserWithEmailAndPassword,
   GoogleAuthProvider,
   onAuthStateChanged,
@@ -12,19 +13,26 @@ import {
   type ConfirmationResult,
   type User,
 } from "firebase/auth";
-import { get, ref, serverTimestamp, set, update } from "firebase/database";
-import { auth, firebaseConfigured, realtimeDb } from "./firebase";
+import { doc, getDoc, setDoc } from "firebase/firestore";
+import { auth, db, firebaseConfigured } from "./firebase";
 import { validateEmail, validateFullName } from "./validation";
 
 function requireFirebaseConfig() {
   if (!firebaseConfigured) {
-    throw new Error("Firebase is not configured. Add the NEXT_PUBLIC_FIREBASE_* settings in your deployment environment.");
+    throw new Error("Firebase is not configured. Check your Firebase project configuration.");
   }
 }
 
 async function syncUserProfile(uid: string, data: Record<string, unknown>) {
-  try { await update(ref(realtimeDb, `users/${uid}`), data); }
-  catch (error) { console.warn("Lakshya profile sync skipped:", error); }
+  try {
+    const safePatch: Record<string, unknown> = { ...data, updatedAt: Date.now() };
+    delete safePatch.role;
+    delete safePatch.suspended;
+    delete safePatch.proAccess;
+    await setDoc(doc(db, "users", uid), safePatch, { merge: true });
+  } catch (error) {
+    console.warn("Lakshya profile sync skipped:", error);
+  }
 }
 
 function assertCredentials(name: string | undefined, email: string, password: string, registering: boolean) {
@@ -46,11 +54,20 @@ export async function registerUser(name: string, email: string, password: string
   const normalizedName = name.trim().replace(/\s+/g, " ");
   const credential = await createUserWithEmailAndPassword(auth, normalizedEmail, password);
   await updateProfile(credential.user, { displayName: normalizedName });
-  await set(ref(realtimeDb, `users/${credential.user.uid}`), {
-    uid: credential.user.uid, displayName: normalizedName, email: normalizedEmail,
-    createdAt: serverTimestamp(), updatedAt: serverTimestamp(), role: "student", isOnline: true,
-    onboardingComplete: false,
-  });
+  const now = Date.now();
+  await setDoc(
+    doc(db, "users", credential.user.uid),
+    {
+      uid: credential.user.uid,
+      displayName: normalizedName,
+      email: normalizedEmail,
+      createdAt: now,
+      updatedAt: now,
+      isOnline: true,
+      onboardingComplete: false,
+    },
+    { merge: true },
+  );
   return credential.user;
 }
 
@@ -58,21 +75,26 @@ export async function loginUser(email: string, password: string) {
   requireFirebaseConfig();
   assertCredentials(undefined, email, password, false);
   const credential = await signInWithEmailAndPassword(auth, email.trim().toLowerCase(), password);
-  void syncUserProfile(credential.user.uid, { isOnline: true, updatedAt: serverTimestamp() });
+  void syncUserProfile(credential.user.uid, {
+    uid: credential.user.uid,
+    displayName: credential.user.displayName ?? "Lakshya Student",
+    email: credential.user.email ?? email.trim().toLowerCase(),
+    isOnline: true,
+  });
   return credential.user;
 }
 
 export async function loginWithGoogle() {
   requireFirebaseConfig();
-  const credential = await signInWithPopup(auth, new GoogleAuthProvider());
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: "select_account" });
+  const credential = await signInWithPopup(auth, provider, browserPopupRedirectResolver);
   void syncUserProfile(credential.user.uid, {
     uid: credential.user.uid,
     displayName: credential.user.displayName ?? "Lakshya Student",
     email: credential.user.email ?? "",
     photoURL: credential.user.photoURL ?? "",
-    role: "student",
     isOnline: true,
-    updatedAt: serverTimestamp(),
   });
   return credential.user;
 }
@@ -102,9 +124,7 @@ export async function verifyPhoneCode(confirmation: ConfirmationResult, code: st
     uid: credential.user.uid,
     phoneNumber: credential.user.phoneNumber ?? "",
     displayName: credential.user.displayName ?? "Lakshya Student",
-    role: "student",
     isOnline: true,
-    updatedAt: serverTimestamp(),
   });
   return credential.user;
 }
@@ -119,14 +139,16 @@ export async function resetPassword(email: string) {
 export async function logoutUser() {
   requireFirebaseConfig();
   const user = auth.currentUser;
-  if (user) void syncUserProfile(user.uid, { isOnline: false, updatedAt: serverTimestamp() });
+  if (user) {
+    await syncUserProfile(user.uid, { isOnline: false });
+  }
   await signOut(auth);
 }
 
 export async function getUserProfile(uid: string) {
   requireFirebaseConfig();
-  const snapshot = await get(ref(realtimeDb, `users/${uid}`));
-  return snapshot.exists() ? (snapshot.val() as Record<string, unknown>) : null;
+  const snapshot = await getDoc(doc(db, "users", uid));
+  return snapshot.exists() ? (snapshot.data() as Record<string, unknown>) : null;
 }
 
 export function subscribeToAuth(callback: (user: User | null) => void) {

@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
+import type { User } from "firebase/auth";
 import { LakshyaIcon } from "../components/lakshya-icon";
+import OwnerAdminPanel from "../components/admin/owner-admin-panel";
 
 type ProfileMeta = {
   displayName: string;
@@ -52,7 +54,9 @@ function formatDuration(minutes: number) {
 
 export default function ProfilePage() {
   const [viewerUid, setViewerUid] = useState<string | null>(null);
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [targetUid, setTargetUid] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<"overview" | "admin">("overview");
   const [meta, setMeta] = useState<ProfileMeta>(defaultMeta);
   const [stats, setStats] = useState<ProfileStats>({
     streak: 0,
@@ -71,8 +75,11 @@ export default function ProfilePage() {
   const isOwnProfile = !targetUid || targetUid === viewerUid;
 
   useEffect(() => {
-    const paramUid = new URLSearchParams(window.location.search).get("uid");
+    const search = new URLSearchParams(window.location.search);
+    const paramUid = search.get("uid");
+    const paramTab = search.get("tab");
     if (paramUid) setTargetUid(paramUid);
+    if (!paramUid && paramTab === "admin") setActiveTab("admin");
 
     let active = true;
     let stopAuth = () => {};
@@ -84,6 +91,7 @@ export default function ProfilePage() {
           auth,
           (user) => {
             if (!active) return;
+            setCurrentUser(user);
             setViewerUid(user?.uid ?? null);
             setEmail(user?.email ?? "");
             if (!paramUid && user?.displayName) {
@@ -123,56 +131,55 @@ export default function ProfilePage() {
     setLoading(true);
     (async () => {
       try {
-        const [{ auth, db, realtimeDb }, { get, ref }, { collection, doc, getDoc, getDocs, query, where }] =
+        const [{ auth, db }, { collection, doc, getDoc, getDocs, query, where }] =
           await Promise.all([
             import("@/lib/firebase"),
-            import("firebase/database"),
             import("firebase/firestore"),
           ]);
 
-        const [rtdbSnap, fsUserSnap, fsPostsSnap] = await Promise.all([
-          get(ref(realtimeDb, `users/${effectiveUid}`)).catch(() => null),
+        const isSelfOrAdmin = effectiveUid === auth.currentUser?.uid;
+        const [fsUserSnap, fsPostsSnap, sessionsSnap, attemptsSnap, chaptersSnap] = await Promise.all([
           getDoc(doc(db, "users", effectiveUid)).catch(() => null),
           getDocs(query(collection(db, "posts"), where("authorId", "==", effectiveUid))).catch(() => null),
+          isSelfOrAdmin ? getDocs(collection(db, "users", effectiveUid, "studySessions")).catch(() => null) : Promise.resolve(null),
+          isSelfOrAdmin ? getDocs(collection(db, "users", effectiveUid, "practiceAttempts")).catch(() => null) : Promise.resolve(null),
+          isSelfOrAdmin ? getDocs(collection(db, "users", effectiveUid, "chapterProgress")).catch(() => null) : Promise.resolve(null),
         ]);
         if (!active) return;
 
-        const rtdbVal = (rtdbSnap?.exists() ? rtdbSnap.val() : {}) as Record<string, unknown>;
         const fsVal = (fsUserSnap?.exists() ? fsUserSnap.data() : {}) as Record<string, unknown>;
 
         const displayName = String(
-          rtdbVal.displayName ||
-            fsVal.displayName ||
+          fsVal.displayName ||
             (effectiveUid === auth.currentUser?.uid ? auth.currentUser?.displayName : "") ||
             "Lakshya Student",
         );
 
+        const statsObj = (fsVal.stats as { currentStreak?: number; studySecondsToday?: number; dailyGoalMinutes?: number } | undefined) || {};
         const nextMeta: ProfileMeta = {
           displayName,
-          classLevel: String(rtdbVal.classLevel || fsVal.classLevel || "Class 12"),
-          stream: String(rtdbVal.stream || fsVal.stream || "PCM"),
-          examGoal: String(rtdbVal.examGoal || fsVal.examGoal || "JEE & Boards"),
-          bio: String(rtdbVal.bio || fsVal.bio || defaultMeta.bio),
+          classLevel: String(fsVal.classLevel || "Class 12"),
+          stream: String(fsVal.stream || "PCM"),
+          examGoal: String(fsVal.examGoal || "JEE & Boards"),
+          bio: String(fsVal.bio || defaultMeta.bio),
           dailyGoalMinutes: Number(
-            (rtdbVal.stats as { dailyGoalMinutes?: number } | undefined)?.dailyGoalMinutes ||
-              rtdbVal.dailyGoalMinutes ||
-              180,
+            statsObj.dailyGoalMinutes || fsVal.dailyGoalMinutes || fsVal.dailyStudyMinutes || 180,
           ),
         };
         setMeta(nextMeta);
         setForm(nextMeta);
 
-        const sessions = (rtdbVal.studySessions as Record<string, { minutes?: number }> | undefined) || {};
-        const totalMinutes = Object.values(sessions).reduce((acc, s) => acc + Math.max(0, Number(s?.minutes) || 0), 0);
-        const attempts = (rtdbVal.practiceAttempts as Record<string, unknown> | undefined) || {};
-        const chapters = (rtdbVal.chapterProgress as Record<string, { progress?: number }> | undefined) || {};
-        const chaptersCompleted = Object.values(chapters).filter((c) => Number(c?.progress ?? c) >= 100).length;
-        const statsObj = (rtdbVal.stats as { currentStreak?: number; studySecondsToday?: number } | undefined) || {};
+        const totalMinutes = sessionsSnap
+          ? sessionsSnap.docs.reduce((acc, d) => acc + Math.max(0, Number(d.data()?.minutes) || 0), 0)
+          : 0;
+        const chaptersCompleted = chaptersSnap
+          ? chaptersSnap.docs.filter((d) => Number(d.data()?.progress ?? 0) >= 100).length
+          : 0;
 
         setStats({
           streak: Number(statsObj.currentStreak ?? 0),
           studyMinutes: totalMinutes || Math.round(Number(statsObj.studySecondsToday ?? 0) / 60),
-          questionsSolved: Object.keys(attempts).length,
+          questionsSolved: attemptsSnap ? attemptsSnap.size : 0,
           chaptersCompleted,
           postsCount: fsPostsSnap ? fsPostsSnap.size : 0,
         });
@@ -209,37 +216,22 @@ export default function ProfilePage() {
 
     try {
       if (viewerUid) {
-        const [{ auth, db }, { updateProfile }, { doc, setDoc }, { updateStudyProfile }] = await Promise.all([
+        const [{ auth }, { updateProfile }, { updateStudyProfile }] = await Promise.all([
           import("@/lib/firebase"),
           import("firebase/auth"),
-          import("firebase/firestore"),
           import("@/lib/study-storage"),
         ]);
         if (auth.currentUser) {
           await updateProfile(auth.currentUser, { displayName: cleaned.displayName }).catch(() => null);
         }
-        await Promise.all([
-          updateStudyProfile(viewerUid, {
-            displayName: cleaned.displayName,
-            classLevel: cleaned.classLevel,
-            stream: cleaned.stream,
-            examGoal: cleaned.examGoal,
-            bio: cleaned.bio,
-            dailyGoalMinutes: cleaned.dailyGoalMinutes,
-          }),
-          setDoc(
-            doc(db, "users", viewerUid),
-            {
-              displayName: cleaned.displayName,
-              classLevel: cleaned.classLevel,
-              stream: cleaned.stream,
-              examGoal: cleaned.examGoal,
-              bio: cleaned.bio,
-              updatedAt: Date.now(),
-            },
-            { merge: true },
-          ).catch(() => null),
-        ]);
+        await updateStudyProfile(viewerUid, {
+          displayName: cleaned.displayName,
+          classLevel: cleaned.classLevel,
+          stream: cleaned.stream,
+          examGoal: cleaned.examGoal,
+          bio: cleaned.bio,
+          dailyGoalMinutes: cleaned.dailyGoalMinutes,
+        });
       } else {
         localStorage.setItem(GUEST_PROFILE_KEY, JSON.stringify(cleaned));
       }
@@ -285,28 +277,55 @@ export default function ProfilePage() {
         </div>
       </div>
 
-      {!viewerUid && isOwnProfile && !loading && (
-        <section className="notice-card">
-          <div>
-            <strong>You are viewing a local guest profile.</strong>
-            <p>Sign in to sync your study streak, practice count, and community posts across devices.</p>
-          </div>
-          <Link className="primary" href="/auth">
-            Sign in
-          </Link>
-        </section>
-      )}
-
-      {statusMessage && (
-        <div className="notice-card" style={{ marginBottom: 14 }}>
-          <span>{statusMessage}</span>
-          <button className="secondary" onClick={() => setStatusMessage("")}>
-            Dismiss
+      {isOwnProfile && (
+        <div className="lk-tabs" role="tablist" aria-label="Profile sections">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "overview"}
+            className={activeTab === "overview" ? "lk-tab active" : "lk-tab"}
+            onClick={() => setActiveTab("overview")}
+          >
+            <LakshyaIcon name="user" size={14} /> Profile Overview
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "admin"}
+            className={activeTab === "admin" ? "lk-tab active" : "lk-tab"}
+            onClick={() => setActiveTab("admin")}
+          >
+            <LakshyaIcon name="shield" size={14} /> Owner Admin
           </button>
         </div>
       )}
 
-      <section className="panel">
+      {isOwnProfile && activeTab === "admin" ? (
+        <OwnerAdminPanel currentUser={currentUser} />
+      ) : (
+        <>
+          {!viewerUid && isOwnProfile && !loading && (
+            <section className="notice-card">
+              <div>
+                <strong>You are viewing a local guest profile.</strong>
+                <p>Sign in to sync your study streak, practice count, and community posts across devices.</p>
+              </div>
+              <Link className="primary" href="/auth">
+                Sign in
+              </Link>
+            </section>
+          )}
+
+          {statusMessage && (
+            <div className="notice-card" style={{ marginBottom: 14 }}>
+              <span>{statusMessage}</span>
+              <button className="secondary" onClick={() => setStatusMessage("")}>
+                Dismiss
+              </button>
+            </div>
+          )}
+
+          <section className="panel">
         <div style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
           <div className="avatar large">{avatarInitial}</div>
           <div style={{ flex: 1, minWidth: 220 }}>
@@ -387,6 +406,8 @@ export default function ProfilePage() {
           </div>
         </section>
       </div>
+        </>
+      )}
 
       {editing && (
         <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Edit profile">

@@ -92,21 +92,26 @@ export default function NotesPage() {
     setLoading(true);
     (async () => {
       try {
-        const [{ realtimeDb }, { onValue, ref }] = await Promise.all([import("@/lib/firebase"), import("firebase/database")]);
+        const [{ db }, { collection, limit, onSnapshot, query }] = await Promise.all([
+          import("@/lib/firebase"),
+          import("firebase/firestore"),
+        ]);
         if (!active) return;
-        stopDb = onValue(
-          ref(realtimeDb, `users/${uid}/notes`),
+        stopDb = onSnapshot(
+          query(collection(db, "users", uid, "notes"), limit(150)),
           (snap) => {
             if (!active) return;
-            const raw = snap.exists() ? (snap.val() as Record<string, Partial<NoteItem>>) : {};
-            const list = Object.entries(raw)
-              .map(([id, item]) => ({
-                id,
-                title: String(item.title ?? "Untitled note"),
-                subject: String(item.subject ?? "General"),
-                content: String(item.content ?? ""),
-                updatedAt: Number(item.updatedAt ?? Date.now()),
-              }))
+            const list = snap.docs
+              .map((d) => {
+                const item = d.data() as Partial<NoteItem>;
+                return {
+                  id: d.id,
+                  title: String(item.title ?? "Untitled note"),
+                  subject: String(item.subject ?? "General"),
+                  content: String(item.content ?? ""),
+                  updatedAt: Number(item.updatedAt ?? Date.now()),
+                };
+              })
               .sort((a, b) => b.updatedAt - a.updatedAt);
             setNotes(list);
             setLoading(false);
@@ -155,13 +160,13 @@ export default function NotesPage() {
     const now = Date.now();
     try {
       if (uid) {
-        const [{ realtimeDb }, { ref, update }, { saveStudyNote }] = await Promise.all([
+        const [{ db }, { doc, updateDoc }, { saveStudyNote }] = await Promise.all([
           import("@/lib/firebase"),
-          import("firebase/database"),
+          import("firebase/firestore"),
           import("@/lib/study-storage"),
         ]);
         if (editingId) {
-          await update(ref(realtimeDb, `users/${uid}/notes/${editingId}`), {
+          await updateDoc(doc(db, "users", uid, "notes", editingId), {
             title: title.trim(),
             subject,
             content: content.trim(),
@@ -188,8 +193,8 @@ export default function NotesPage() {
   async function handleDelete(noteId: string) {
     try {
       if (uid) {
-        const [{ realtimeDb }, { ref, remove }] = await Promise.all([import("@/lib/firebase"), import("firebase/database")]);
-        await remove(ref(realtimeDb, `users/${uid}/notes/${noteId}`));
+        const [{ db }, { deleteDoc, doc }] = await Promise.all([import("@/lib/firebase"), import("firebase/firestore")]);
+        await deleteDoc(doc(db, "users", uid, "notes", noteId));
       } else {
         const next = notes.filter((n) => n.id !== noteId);
         setNotes(next);

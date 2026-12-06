@@ -62,16 +62,13 @@ export default function StudyPage(){
     let active=true; let unsubscribe=()=>{};
     (async()=>{
       try{
-        const [{realtimeDb},{onValue,ref}]=await Promise.all([import("@/lib/firebase"),import("firebase/database")]);
+        const {subscribeToChapterProgress}=await import("@/lib/study-storage");
         if(!active)return;
-        unsubscribe=onValue(ref(realtimeDb,`users/${uid}/chapterProgress`),snap=>{
-          if(!active)return;
-          const next:Record<string,number>={};
-          if(snap.exists())Object.entries(snap.val() as Record<string,unknown>).forEach(([id,value])=>{
-            next[id]=Math.max(0,Math.min(100,Number((value as {progress?:number})?.progress??value)||0));
-          });
-          setProgress(next);
-        },e=>active&&setMessage(e.message));
+        unsubscribe=subscribeToChapterProgress(
+          uid,
+          next=>{if(active)setProgress(next)},
+          err=>{if(active)setMessage(err.message)}
+        );
       }catch(e){if(active)setMessage(e instanceof Error?e.message:"Firebase is temporarily unavailable.")}
     })();
     return()=>{active=false;unsubscribe()};

@@ -15,6 +15,10 @@ export function friendlyAuthError(error: unknown): string {
     "auth/user-disabled": "This account is currently disabled. Please contact support.",
     "auth/operation-not-allowed": "This sign-in method is not enabled yet.",
     "auth/requires-recent-login": "Please sign in again and retry this action.",
+    "auth/popup-blocked": "Sign-in popup was blocked by your browser. Please allow popups and try again.",
+    "auth/popup-closed-by-user": "Google sign-in popup was closed before finishing.",
+    "auth/cancelled-popup-request": "Sign-in popup was cancelled. Please try again.",
+    "auth/unauthorized-domain": "This domain is not authorized in Firebase Auth settings.",
   };
 
   if (code && messages[code]) return messages[code];

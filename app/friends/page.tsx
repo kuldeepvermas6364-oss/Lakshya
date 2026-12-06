@@ -3,10 +3,9 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { collection, getDocs, limit, query } from "firebase/firestore";
-import { get, ref } from "firebase/database";
 import { onAuthStateChanged } from "firebase/auth";
-import { auth, db, realtimeDb } from "@/lib/firebase";
-import { listFriendRequests, removeFriend, respondToFriendRequest, sendFriendRequest } from "@/lib/social-graph";
+import { auth, db } from "@/lib/firebase";
+import { listFriendRequests, listFriendshipPeerIds, removeFriend, respondToFriendRequest, sendFriendRequest } from "@/lib/social-graph";
 import { LakshyaIcon } from "../components/lakshya-icon";
 
 type Person = { uid: string; name: string; handle: string; photoURL?: string };
@@ -29,10 +28,10 @@ export default function FriendsPage() {
     setLoading(true);
     setError("");
     try {
-      const [usersSnap, reqs, friendshipsSnap] = await Promise.all([
+      const [usersSnap, reqs, myFriendIds] = await Promise.all([
         getDocs(query(collection(db, "users"), limit(50))),
         listFriendRequests(uid, 50).catch(() => ({ incoming: [], outgoing: [] })),
-        get(ref(realtimeDb, "friendships")).catch(() => null),
+        listFriendshipPeerIds(uid),
       ]);
 
       const allPeople: Person[] = usersSnap.docs
@@ -53,20 +52,8 @@ export default function FriendsPage() {
 
       const byUid = new Map(allPeople.map((p) => [p.uid, p]));
 
-      const myFriendIds: string[] = [];
-      if (friendshipsSnap?.exists()) {
-        const raw = friendshipsSnap.val() as Record<string, { memberIds?: string[] }>;
-        Object.values(raw).forEach((row) => {
-          const members = Array.isArray(row?.memberIds) ? row.memberIds : [];
-          if (members.includes(uid)) {
-            const other = members.find((m) => m !== uid);
-            if (other) myFriendIds.push(other);
-          }
-        });
-      }
-
       setPeople(allPeople);
-      setFriendIds(Array.from(new Set(myFriendIds)));
+      setFriendIds(myFriendIds);
       setOutgoingIds(reqs.outgoing.map((r) => r.fromId && r.toId ? r.toId : "").filter(Boolean));
       setIncoming(
         reqs.incoming

@@ -4,8 +4,12 @@ import { useEffect, useMemo, useState } from "react";
 import { LakshyaIcon } from "../../components/lakshya-icon";
 import Link from "next/link";
 import { onAuthStateChanged, type User } from "firebase/auth";
-import { onValue, ref, remove, set } from "firebase/database";
-import { auth, realtimeDb } from "../../../lib/firebase";
+import { auth } from "../../../lib/firebase";
+import {
+  deleteChapterWorkspaceItem,
+  saveChapterWorkspaceItem,
+  subscribeToChapterWorkspaceItems,
+} from "../../../lib/study-storage";
 
 type Category = "quiz" | "notes" | "summary" | "flashcards" | "practice" | "pyq" | "tricky";
 type SavedItem = { id: string; text: string; createdAt: number; category?: Category };
@@ -67,10 +71,21 @@ export default function AIChapterPage() {
 
   useEffect(() => {
     if (!user) { setWorkspace(emptyWorkspace()); return; }
-    return onValue(ref(realtimeDb, `users/${user.uid}/chapterWorkspace/${workspaceKey}`), snap => {
-      const raw = snap.exists() ? snap.val() : {};
-      setWorkspace({ ...emptyWorkspace(), ...raw });
-    }, () => setMessage("Saved material load नहीं हो सका। Firebase connection/rules check करें."));
+    return subscribeToChapterWorkspaceItems(
+      user.uid,
+      workspaceKey,
+      (items) => {
+        const next = emptyWorkspace();
+        items.forEach((item) => {
+          const cat = item.category as Category;
+          if (cat in next) {
+            next[cat][item.id] = { id: item.id, text: item.text, createdAt: item.createdAt, category: cat };
+          }
+        });
+        setWorkspace(next);
+      },
+      () => setMessage("Saved material load नहीं हो सका। Firebase connection/rules check करें."),
+    );
   }, [user, workspaceKey]);
 
   function changeChapter(value: string) { if (value) window.location.href = `/study/ai-chapter?subject=${encodeURIComponent(subject)}&chapter=${encodeURIComponent(value)}&material=${encodeURIComponent(selectedMaterial)}`; }
@@ -93,8 +108,7 @@ export default function AIChapterPage() {
     if (!user) { setMessage("पहले Sign in करें ताकि आपका material permanently save हो सके।"); return; }
     if (!text.trim()) return;
     setSaving(true);
-    const item: SavedItem = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, text: text.trim(), createdAt: Date.now(), category };
-    try { await set(ref(realtimeDb, `users/${user.uid}/chapterWorkspace/${workspaceKey}/${category}/${item.id}`), item); setMessage(`Saved: ${materialInfo[category].title} — ${chapter} chapter में save हो गया।`); }
+    try { await saveChapterWorkspaceItem(user.uid, workspaceKey, category, text); setMessage(`Saved: ${materialInfo[category].title} — ${chapter} chapter में save हो गया।`); }
     catch (e) { setMessage(e instanceof Error ? e.message : "Save नहीं हो सका।"); }
     finally { setSaving(false); }
   }
@@ -111,7 +125,7 @@ export default function AIChapterPage() {
     finally { setGenerating(null); }
   }
 
-  async function deleteItem(category: Category, id: string) { if (!user) return; try { await remove(ref(realtimeDb, `users/${user.uid}/chapterWorkspace/${workspaceKey}/${category}/${id}`)); setMessage("Saved item हटाया गया।"); } catch (e) { setMessage(e instanceof Error ? e.message : "Delete नहीं हो सका।"); } }
+  async function deleteItem(_category: Category, id: string) { if (!user) return; try { await deleteChapterWorkspaceItem(user.uid, id); setMessage("Saved item हटाया गया।"); } catch (e) { setMessage(e instanceof Error ? e.message : "Delete नहीं हो सका।"); } }
   function exportWorkspace() { const blob = new Blob([JSON.stringify({ app: "Lakshya", subject, chapter, exportedAt: new Date().toISOString(), workspace }, null, 2)], { type: "application/json;charset=utf-8" }); const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = `${subject}-${chapter}-Lakshya-study-material.json`; a.click(); URL.revokeObjectURL(url); }
 
   return <main className="page">

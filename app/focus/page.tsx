@@ -6,7 +6,6 @@ import { LakshyaIcon } from "../components/lakshya-icon";
 
 const PRESETS = [15, 25, 45, 60] as const;
 const SUBJECTS = ["Physics", "Chemistry", "Mathematics", "English", "Hindi", "Revision", "Practice"];
-const FOCUS_PATH = "focusSessions";
 const GUEST_FOCUS_KEY = "lakshya_guest_focus_v1";
 
 type PlannerTaskOption = {
@@ -121,40 +120,52 @@ export default function FocusPage() {
     let stopPlanner = () => {};
     (async () => {
       try {
-        const [{ realtimeDb }, { onValue, ref }] = await Promise.all([import("@/lib/firebase"), import("firebase/database")]);
+        const [{ db }, { collection, doc, limit, onSnapshot, query, where }] = await Promise.all([
+          import("@/lib/firebase"),
+          import("firebase/firestore"),
+        ]);
         if (!active) return;
 
-        stopFocus = onValue(ref(realtimeDb, `${FOCUS_PATH}/${uid}/focus`), (snap) => {
-          if (!active || syncingRef.current) return;
-          const data = snap.val() as FocusSessionRecord | null;
-          if (!data) return;
-          if (typeof data.minutesPreset === "number" && data.minutesPreset > 0) setPresetMinutes(data.minutesPreset);
-          if (typeof data.seconds === "number" && !running) setSeconds(Math.max(0, data.seconds));
-          if (typeof data.taskTitle === "string" && data.taskTitle.trim()) setTaskTitle(data.taskTitle);
-          if (typeof data.subject === "string" && data.subject.trim()) setSubject(data.subject);
-        });
+        stopFocus = onSnapshot(
+          doc(db, "users", uid, "focus", "current"),
+          (snap) => {
+            if (!active || syncingRef.current || !snap.exists()) return;
+            const data = snap.data() as FocusSessionRecord;
+            if (typeof data.minutesPreset === "number" && data.minutesPreset > 0) setPresetMinutes(data.minutesPreset);
+            if (typeof data.seconds === "number" && !running) setSeconds(Math.max(0, data.seconds));
+            if (typeof data.taskTitle === "string" && data.taskTitle.trim()) setTaskTitle(data.taskTitle);
+            if (typeof data.subject === "string" && data.subject.trim()) setSubject(data.subject);
+          },
+          () => {},
+        );
 
-        stopPlanner = onValue(ref(realtimeDb, `users/${uid}/plannerTasks`), (snap) => {
-          if (!active || !snap.exists()) return;
-          const raw = snap.val() as Record<string, { title?: string; subjectId?: string; date?: string; completed?: boolean }>;
-          const today = todayDateStr();
-          const todays = Object.entries(raw)
-            .map(([id, item]) => ({
-              id,
-              title: String(item.title || ""),
-              subjectId: item.subjectId,
-              date: item.date,
-              completed: Boolean(item.completed),
-            }))
-            .filter((t) => !t.completed && t.date === today);
-          setPlannedTasks(todays);
-          if (todays[0] && taskTitle === "Deep Concept & Problem Solving") {
-            setTaskTitle(todays[0].title);
-            if (todays[0].subjectId) setSubject(todays[0].subjectId);
-          }
-        });
+        const today = todayDateStr();
+        stopPlanner = onSnapshot(
+          query(collection(db, "users", uid, "plannerTasks"), where("date", "==", today), limit(50)),
+          (snap) => {
+            if (!active) return;
+            const todays = snap.docs
+              .map((d) => {
+                const item = d.data() as { title?: string; subjectId?: string; date?: string; completed?: boolean };
+                return {
+                  id: d.id,
+                  title: String(item.title || ""),
+                  subjectId: item.subjectId,
+                  date: item.date,
+                  completed: Boolean(item.completed),
+                };
+              })
+              .filter((t) => !t.completed);
+            setPlannedTasks(todays);
+            if (todays[0] && taskTitle === "Deep Concept & Problem Solving") {
+              setTaskTitle(todays[0].title);
+              if (todays[0].subjectId) setSubject(todays[0].subjectId);
+            }
+          },
+          () => {},
+        );
       } catch {
-        // ignore offline RTDB
+        // ignore offline Firestore
       }
     })();
     return () => {
@@ -220,16 +231,20 @@ export default function FocusPage() {
     async (nextRunning: boolean, nextSeconds: number, nextPreset = presetMinutes) => {
       if (!uid) return;
       try {
-        const [{ realtimeDb }, { ref, set }] = await Promise.all([import("@/lib/firebase"), import("firebase/database")]);
+        const [{ db }, { doc, setDoc }] = await Promise.all([import("@/lib/firebase"), import("firebase/firestore")]);
         syncingRef.current = true;
-        await set(ref(realtimeDb, `${FOCUS_PATH}/${uid}/focus`), {
-          seconds: nextSeconds,
-          running: nextRunning,
-          minutesPreset: nextPreset,
-          taskTitle,
-          subject,
-          updatedAt: Date.now(),
-        } satisfies FocusSessionRecord);
+        await setDoc(
+          doc(db, "users", uid, "focus", "current"),
+          {
+            seconds: nextSeconds,
+            running: nextRunning,
+            minutesPreset: nextPreset,
+            taskTitle,
+            subject,
+            updatedAt: Date.now(),
+          } satisfies FocusSessionRecord,
+          { merge: true },
+        );
       } catch {
         // ignore optional focus sync errors
       } finally {

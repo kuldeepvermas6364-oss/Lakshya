@@ -66,30 +66,19 @@ export default function MessagesPage() {
     (async () => {
       try {
         const paramUid = new URLSearchParams(window.location.search).get("uid");
-        const [{ db, realtimeDb }, { get, ref }, { doc, getDoc, getDocs, collection, limit, query }] = await Promise.all([
+        const [{ db }, { listFriendshipPeerIds }, { doc, getDoc, getDocs, collection, limit, query }] = await Promise.all([
           import("@/lib/firebase"),
-          import("firebase/database"),
+          import("@/lib/social-graph"),
           import("firebase/firestore"),
         ]);
 
-        const [friendSnap, usersSnap] = await Promise.all([
-          get(ref(realtimeDb, "friendships")).catch(() => null),
+        const [friendPeerIds, usersSnap] = await Promise.all([
+          listFriendshipPeerIds(myUid),
           getDocs(query(collection(db, "users"), limit(60))).catch(() => null),
         ]);
         if (!active) return;
 
-        const friendSet = new Set<string>();
-        if (friendSnap?.exists()) {
-          const raw = friendSnap.val() as Record<string, { memberIds?: string[] }>;
-          Object.values(raw).forEach((row) => {
-            const members = Array.isArray(row?.memberIds) ? row.memberIds : [];
-            if (members.includes(myUid)) {
-              members.forEach((m) => {
-                if (m !== myUid) friendSet.add(m);
-              });
-            }
-          });
-        }
+        const friendSet = new Set<string>(friendPeerIds);
 
         const userMap = new Map<string, Contact>();
         usersSnap?.docs.forEach((d) => {
@@ -240,7 +229,7 @@ export default function MessagesPage() {
             </div>
             <div>
               <h3>Sign in to open study messages</h3>
-              <p className="muted">Your private 1-to-1 threads stay synced across devices with Firebase Realtime Database.</p>
+              <p className="muted">Your private 1-to-1 threads stay synced across devices with Firebase Firestore.</p>
             </div>
             <Link className="primary" href="/auth" style={{ marginLeft: "auto" }}>
               Sign in

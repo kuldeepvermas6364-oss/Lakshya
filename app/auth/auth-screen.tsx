@@ -8,6 +8,7 @@ import { createPhoneVerifier, loginUser, loginWithGoogle, logoutUser, registerUs
 import { friendlyAuthError } from "../../lib/auth-errors";
 import { useAuth } from "../../lib/auth-context";
 import { GoogleMark, LakshyaIcon } from "../components/lakshya-icon";
+import { DEFAULT_APP_CONFIG, subscribeToAppConfig, type AppGlobalConfig } from "../../lib/admin-config";
 
 export type AuthMode = "login" | "register" | "reset";
 
@@ -26,7 +27,10 @@ export default function AuthScreen({ mode }: { mode: AuthMode }) {
   const [phone, setPhone] = useState("+91");
   const [smsCode, setSmsCode] = useState("");
   const [phoneConfirmation, setPhoneConfirmation] = useState<ConfirmationResult | null>(null);
+  const [appConfig, setAppConfig] = useState<AppGlobalConfig>(DEFAULT_APP_CONFIG);
   const phoneVerifier = useRef<RecaptchaVerifier | null>(null);
+
+  useEffect(() => subscribeToAppConfig(setAppConfig), []);
 
   useEffect(() => () => {
     phoneVerifier.current?.clear();
@@ -55,6 +59,10 @@ export default function AuthScreen({ mode }: { mode: AuthMode }) {
     setBusy(true);
     try {
       if (mode === "register") {
+        if (!appConfig.allowSignups) {
+          setError("New student registrations are temporarily paused by the administrator.");
+          return;
+        }
         await registerUser(name, email, password);
         router.replace("/onboarding");
       } else if (mode === "login") {
@@ -182,8 +190,8 @@ export default function AuthScreen({ mode }: { mode: AuthMode }) {
 
       {mode === "login" && <Link className="auth-switch-premium" href="/auth/forgot-password">Forgot password?</Link>}
       {mode === "reset" && <Link className="auth-switch-premium" href="/auth/sign-in">Back to sign in</Link>}
-      {mode === "login" && <button type="button" className="auth-switch-premium" onClick={continueAsGuest}>Continue as Guest</button>}
-      {mode === "login" ? <Link className="auth-switch-premium" href="/auth/sign-up">New here? Create an account</Link> : mode === "register" ? <Link className="auth-switch-premium" href="/auth/sign-in">Already have an account? Sign in</Link> : null}
+      {mode === "login" && appConfig.allowGuestMode && <button type="button" className="auth-switch-premium" onClick={continueAsGuest}>Continue as Guest</button>}
+      {mode === "login" && appConfig.allowSignups ? <Link className="auth-switch-premium" href="/auth/sign-up">New here? Create an account</Link> : mode === "register" ? <Link className="auth-switch-premium" href="/auth/sign-in">Already have an account? Sign in</Link> : null}
       <p className="auth-note-premium">Your password is handled by Firebase Authentication. Never share your password or OTP.</p>
     </section>
   </main>;

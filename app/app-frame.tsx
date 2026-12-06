@@ -3,9 +3,19 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
+import { doc, onSnapshot } from "firebase/firestore";
 import LakshyaAI from "./components/lakshya-ai";
 import { useAuth } from "../lib/auth-context";
 import { LakshyaIcon } from "./components/lakshya-icon";
+import { db, firebaseConfigured } from "../lib/firebase";
+import {
+  DEFAULT_APP_CONFIG,
+  getConfiguredOwnerEmail,
+  isFeatureEnabledForPath,
+  subscribeToAppConfig,
+  type AppGlobalConfig,
+} from "../lib/admin-config";
+import { logoutUser } from "../lib/auth";
 
 type NavItem = [string, string, string];
 
@@ -48,9 +58,14 @@ function PremiumNavIcon({ type }: { type: "home" | "study" | "practice" | "ai" |
 export default function AppFrame({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { user, loading } = useAuth();
+  const { user, profile, loading } = useAuth();
   const [guest, setGuest] = useState(() => typeof window !== "undefined" && window.localStorage.getItem("lakshya_guest_mode") === "true");
+  const [appConfig, setAppConfig] = useState<AppGlobalConfig>(DEFAULT_APP_CONFIG);
+  const [dismissedAnnouncement, setDismissedAnnouncement] = useState(false);
+  const [rtdbSuspended, setRtdbSuspended] = useState(false);
+  const [isTrustedAdmin, setIsTrustedAdmin] = useState(false);
   const isAuthRoute = pathname === "/auth" || pathname.startsWith("/auth/");
+  const isProfileRoute = pathname === "/profile";
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -58,13 +73,50 @@ export default function AppFrame({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  useEffect(() => subscribeToAppConfig(setAppConfig), []);
+
+  useEffect(() => {
+    if (!user || !firebaseConfigured) {
+      setRtdbSuspended(false);
+      setIsTrustedAdmin(false);
+      return;
+    }
+    let active = true;
+    const stopSusp = onSnapshot(
+      doc(db, "users", user.uid),
+      (snap) => {
+        if (active) setRtdbSuspended(Boolean(snap.exists() && snap.data()?.suspended === true));
+      },
+      () => {
+        if (active) setRtdbSuspended(false);
+      },
+    );
+    const stopAdmin = onSnapshot(
+      doc(db, "admins", user.uid),
+      (snap) => {
+        if (active) setIsTrustedAdmin(snap.exists());
+      },
+      () => undefined,
+    );
+    return () => {
+      active = false;
+      stopSusp();
+      stopAdmin();
+    };
+  }, [user]);
+
+  useEffect(() => {
+    if (!appConfig.allowGuestMode && guest && typeof window !== "undefined") {
+      window.localStorage.removeItem("lakshya_guest_mode");
+      setGuest(false);
+    }
+  }, [appConfig.allowGuestMode, guest]);
+
   useEffect(() => {
     if (loading || user || isAuthRoute) return;
 
-    // Guest mode is stored in localStorage by the sign-in screen. Read it here
-    // as well as from React state so a same-tab route transition cannot bounce
-    // the visitor straight back to sign-in with stale state.
     const storedGuest =
+      appConfig.allowGuestMode &&
       typeof window !== "undefined" &&
       window.localStorage.getItem("lakshya_guest_mode") === "true";
 
@@ -73,10 +125,18 @@ export default function AppFrame({ children }: { children: ReactNode }) {
       return;
     }
 
-    if (!guest) {
+    if (!guest || !appConfig.allowGuestMode) {
       router.replace(`/auth/sign-in?next=${encodeURIComponent(pathname || "/")}`);
     }
-  }, [loading, user, guest, isAuthRoute, pathname, router]);
+  }, [loading, user, guest, isAuthRoute, pathname, router, appConfig.allowGuestMode]);
+
+  const ownerEmail = getConfiguredOwnerEmail();
+  const isOwnerUser = Boolean(
+    user &&
+      ((user.email && user.email.trim().toLowerCase() === ownerEmail && user.emailVerified) ||
+        isTrustedAdmin),
+  );
+  const isSuspended = !isOwnerUser && (rtdbSuspended || Boolean(profile?.suspended));
 
   if (isAuthRoute) return <>{children}</>;
   if (loading || (!user && !guest)) {
@@ -91,8 +151,61 @@ export default function AppFrame({ children }: { children: ReactNode }) {
     );
   }
 
+  if (isSuspended) {
+    return (
+      <main className="simple-page" style={{ minHeight: "100vh", display: "grid", placeItems: "center" }}>
+        <section className="panel" style={{ maxWidth: 480, textAlign: "center" }}>
+          <div className="empty-icon" style={{ margin: "0 auto 12px" }}>
+            <LakshyaIcon name="lock" size={22} />
+          </div>
+          <p className="eyebrow">ACCOUNT RESTRICTED</p>
+          <h2 style={{ margin: "6px 0" }}>Your account access is paused</h2>
+          <p className="muted">
+            This account has been temporarily suspended by the administrator. Sign out or contact support if you believe
+            this was a mistake.
+          </p>
+          <div style={{ display: "flex", gap: 10, justifyContent: "center", marginTop: 16 }}>
+            <button
+              type="button"
+              className="primary"
+              onClick={async () => {
+                await logoutUser().catch(() => null);
+                router.replace("/auth/sign-in");
+              }}
+            >
+              Sign out
+            </button>
+          </div>
+        </section>
+      </main>
+    );
+  }
+
+  if (appConfig.maintenanceMode && !isOwnerUser && !isProfileRoute) {
+    return (
+      <main className="simple-page" style={{ minHeight: "100vh", display: "grid", placeItems: "center" }}>
+        <section className="panel" style={{ maxWidth: 520, textAlign: "center" }}>
+          <div className="empty-icon" style={{ margin: "0 auto 12px" }}>
+            <LakshyaIcon name="shield" size={22} />
+          </div>
+          <p className="eyebrow">SCHEDULED MAINTENANCE</p>
+          <h2 style={{ margin: "6px 0" }}>Lakshya is upgrading right now</h2>
+          <p className="muted">{appConfig.maintenanceMessage}</p>
+          <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap", marginTop: 16 }}>
+            <Link href="/profile?tab=admin" className="secondary">
+              <LakshyaIcon name="shield" size={14} /> Owner Access
+            </Link>
+          </div>
+        </section>
+      </main>
+    );
+  }
+
   const active = (href: string) => pathname === href || (href !== "/" && pathname.startsWith(href));
-  const nav: NavItem[] = [["sparkles", "Lakshya AI", "/ai"], ...primary, ...extra, ...social];
+  const rawNav: NavItem[] = [["sparkles", "Lakshya AI", "/ai"], ...primary, ...extra, ...social];
+  const nav = rawNav.filter(([, , href]) => isOwnerUser || isFeatureEnabledForPath(href, appConfig.features).allowed);
+  const routeCheck = isFeatureEnabledForPath(pathname || "/", appConfig.features);
+  const moduleBlocked = !isOwnerUser && !routeCheck.allowed;
 
   return (
     <div className="app-frame">
@@ -143,9 +256,11 @@ export default function AppFrame({ children }: { children: ReactNode }) {
           </Link>
 
           <div className="frame-actions">
-            <Link href="/ai" className="frame-premium-top">
-              <LakshyaIcon name="sparkles" size={15} /> Ask AI
-            </Link>
+            {(isOwnerUser || appConfig.features.aiTutor) && (
+              <Link href="/ai" className="frame-premium-top">
+                <LakshyaIcon name="sparkles" size={15} /> Ask AI
+              </Link>
+            )}
             <Link href="/premium" className="frame-premium-top">
               <LakshyaIcon name="crown" size={15} /> Premium
             </Link>
@@ -157,7 +272,30 @@ export default function AppFrame({ children }: { children: ReactNode }) {
           </div>
         </header>
 
-        {pathname === "/" && (
+        {appConfig.announcementEnabled && appConfig.announcementText && !dismissedAnnouncement && (
+          <div style={{ maxWidth: 1240, margin: "14px auto 0", padding: "0 20px" }}>
+            <section className="notice-card" style={{ marginBottom: 0 }}>
+              <div>
+                <strong>
+                  <LakshyaIcon name="bell" size={14} /> {appConfig.announcementTitle || "Announcement"}
+                </strong>
+                <p>{appConfig.announcementText}</p>
+              </div>
+              <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                {appConfig.announcementLink && appConfig.announcementLink.startsWith("/") && (
+                  <Link href={appConfig.announcementLink} className="primary">
+                    Open <LakshyaIcon name="arrow-right" size={13} />
+                  </Link>
+                )}
+                <button type="button" className="secondary" onClick={() => setDismissedAnnouncement(true)}>
+                  Dismiss
+                </button>
+              </div>
+            </section>
+          </div>
+        )}
+
+        {pathname === "/" && (isOwnerUser || appConfig.features.music) && (
           <section className="home-music-promo-wrap" aria-label="Lakshya Music">
             <Link href="/music" className="home-music-promo">
               <span className="home-music-promo-art" aria-hidden="true"><LakshyaIcon name="music" size={22} /></span>
@@ -166,7 +304,24 @@ export default function AppFrame({ children }: { children: ReactNode }) {
             </Link>
           </section>
         )}
-        {children}
+
+        {moduleBlocked ? (
+          <main className="simple-page">
+            <section className="panel" style={{ maxWidth: 560, margin: "24px auto", textAlign: "center" }}>
+              <div className="empty-icon" style={{ margin: "0 auto 12px" }}>
+                <LakshyaIcon name="lock" size={22} />
+              </div>
+              <p className="eyebrow">MODULE PAUSED</p>
+              <h2>{routeCheck.moduleName || "This module"} is currently paused</h2>
+              <p className="muted">The administrator has temporarily disabled this section.</p>
+              <Link href="/" className="primary" style={{ marginTop: 12 }}>
+                Back to Dashboard
+              </Link>
+            </section>
+          </main>
+        ) : (
+          children
+        )}
       </div>
 
       <nav className="frame-mobile-nav" aria-label="Mobile navigation">
@@ -177,15 +332,17 @@ export default function AppFrame({ children }: { children: ReactNode }) {
           ["ai", "AI", "/ai"],
           ["community", "Community", "/community"],
           ["music", "Music", "/music"],
-        ] as const).map(([type, label, href]) => (
-          <Link key={href} href={href} className={active(href) ? "active" : ""} aria-current={active(href) ? "page" : undefined}>
-            <b><PremiumNavIcon type={type} /></b>
-            <small>{label}</small>
-          </Link>
-        ))}
+        ] as const)
+          .filter(([, , href]) => isOwnerUser || isFeatureEnabledForPath(href, appConfig.features).allowed)
+          .map(([type, label, href]) => (
+            <Link key={href} href={href} className={active(href) ? "active" : ""} aria-current={active(href) ? "page" : undefined}>
+              <b><PremiumNavIcon type={type} /></b>
+              <small>{label}</small>
+            </Link>
+          ))}
       </nav>
 
-      <LakshyaAI />
+      {(isOwnerUser || appConfig.features.aiTutor) && <LakshyaAI />}
     </div>
   );
 }
