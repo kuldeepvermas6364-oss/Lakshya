@@ -186,6 +186,8 @@ export function subscribeToAppConfig(onData: (config: AppGlobalConfig) => void):
 
 export type OwnerVerificationResult = {
   isOwner: boolean;
+  isPermanentOwner: boolean;
+  accessRole: "owner" | "admin" | "none";
   reason: string;
   email: string;
   emailVerified: boolean;
@@ -199,7 +201,9 @@ export async function verifyOwnerAccess(user: User | null): Promise<OwnerVerific
   if (!user) {
     return {
       isOwner: false,
-      reason: "Sign in with your Owner account first.",
+      isPermanentOwner: false,
+      accessRole: "none",
+      reason: "Sign in with the Permanent Owner or an Owner-authorized Admin account.",
       email: "",
       emailVerified: false,
       uid: "",
@@ -214,6 +218,9 @@ export async function verifyOwnerAccess(user: User | null): Promise<OwnerVerific
   const emailMatches = Boolean(email && email === ownerEmail);
 
   let hasFirestoreAdminDoc = false;
+  let firestoreAdminActive = false;
+  let hasActiveInvite = false;
+  let inviteExplicitlyDisabled = false;
   let serverVerified = false;
   let serverEmailMatches = false;
 
@@ -239,27 +246,60 @@ export async function verifyOwnerAccess(user: User | null): Promise<OwnerVerific
 
   try {
     const fsAdmin = await getDoc(doc(db, "admins", user.uid));
-    hasFirestoreAdminDoc = fsAdmin.exists();
+    if (fsAdmin.exists()) {
+      hasFirestoreAdminDoc = true;
+      firestoreAdminActive = fsAdmin.data()?.active !== false;
+    }
   } catch {
     hasFirestoreAdminDoc = false;
   }
 
-  const isOwner = Boolean(
-    hasFirestoreAdminDoc ||
-      ((emailMatches || serverEmailMatches) && user.emailVerified),
+  if (email && email !== ownerEmail) {
+    try {
+      const inviteSnap = await getDoc(doc(db, "adminInvites", email));
+      if (inviteSnap.exists()) {
+        const inv = inviteSnap.data() as { active?: boolean; uid?: string };
+        if (inv.active === true) {
+          if (user.emailVerified || (inv.uid && inv.uid === user.uid) || firestoreAdminActive) {
+            hasActiveInvite = true;
+          }
+        } else {
+          inviteExplicitlyDisabled = true;
+        }
+      }
+    } catch {
+      hasActiveInvite = false;
+    }
+  }
+
+  const isPermanentOwner = Boolean((emailMatches || serverEmailMatches) && user.emailVerified);
+  const isDelegatedAdmin = Boolean(
+    !isPermanentOwner &&
+      !inviteExplicitlyDisabled &&
+      ((hasFirestoreAdminDoc && firestoreAdminActive) || hasActiveInvite),
   );
+  const isOwner = isPermanentOwner || isDelegatedAdmin;
+  const accessRole: "owner" | "admin" | "none" = isPermanentOwner
+    ? "owner"
+    : isDelegatedAdmin
+      ? "admin"
+      : "none";
 
   let reason = "";
   if (!isOwner) {
     if (emailMatches && !user.emailVerified) {
       reason = "Your owner email matches, but email verification is required (or sign in with Google using your owner email).";
+    } else if (inviteExplicitlyDisabled) {
+      reason = "Admin access for this email has been paused or revoked by the Permanent Owner.";
     } else {
-      reason = `Access restricted to the app owner (${ownerEmail}).`;
+      reason = `Access restricted to Permanent Owner (${ownerEmail}) or Admin IDs authorized by the Owner.`;
     }
   }
 
   return {
     isOwner,
+    isPermanentOwner,
+    accessRole,
     reason,
     email,
     emailVerified: user.emailVerified,
@@ -272,12 +312,14 @@ export async function verifyOwnerAccess(user: User | null): Promise<OwnerVerific
 
 export async function bootstrapOwnerAdminRecords(user: User): Promise<void> {
   const email = (user.email || "").trim().toLowerCase();
+  const isPermanent = Boolean(email && email === getConfiguredOwnerEmail() && user.emailVerified);
   await setDoc(
     doc(db, "admins", user.uid),
     {
       uid: user.uid,
       email,
-      role: "owner",
+      role: isPermanent ? "owner" : "admin",
+      active: true,
       grantedAt: Date.now(),
       grantedBy: user.uid,
     },
@@ -382,6 +424,18 @@ export type AdminAuditLogItem = {
   createdAt: number;
 };
 
+export type AdminInviteItem = {
+  email: string;
+  displayName: string;
+  uid: string;
+  role: "admin";
+  active: boolean;
+  passwordEnabled: boolean;
+  grantedAt: number;
+  grantedBy: string;
+  grantedByUid: string;
+};
+
 export type AdminDashboardSnapshot = {
   config: AppGlobalConfig;
   users: AdminUserItem[];
@@ -389,13 +443,14 @@ export type AdminDashboardSnapshot = {
   communities: AdminCommunityItem[];
   reports: AdminReportItem[];
   logs: AdminAuditLogItem[];
+  adminInvites: AdminInviteItem[];
   warnings: string[];
 };
 
-export async function loadAdminDashboardData(): Promise<AdminDashboardSnapshot> {
+export async function loadAdminDashboardData(isPermanentOwner = false): Promise<AdminDashboardSnapshot> {
   const warnings: string[] = [];
 
-  const [fsUsersSnap, fsPostsSnap, fsCommunitiesSnap, fsReportsSnap, fsLogsSnap, fsConfigSnap] =
+  const [fsUsersSnap, fsPostsSnap, fsCommunitiesSnap, fsReportsSnap, fsLogsSnap, fsConfigSnap, fsInvitesSnap] =
     await Promise.all([
       getDocs(query(collection(db, "users"), limit(80))).catch(() => {
         warnings.push("Firestore users read restricted — ensure Firestore rules are deployed.");
@@ -412,6 +467,7 @@ export async function loadAdminDashboardData(): Promise<AdminDashboardSnapshot> 
       }),
       getDocs(query(collection(db, "adminLogs"), limit(40))).catch(() => null),
       getDoc(doc(db, "appConfig", "global")).catch(() => null),
+      isPermanentOwner ? getDocs(query(collection(db, "adminInvites"), limit(60))).catch(() => null) : Promise.resolve(null),
     ]);
 
   const users: AdminUserItem[] = [];
@@ -509,6 +565,25 @@ export async function loadAdminDashboardData(): Promise<AdminDashboardSnapshot> 
     logs.sort((a, b) => b.createdAt - a.createdAt);
   }
 
+  const adminInvites: AdminInviteItem[] = [];
+  if (fsInvitesSnap) {
+    fsInvitesSnap.docs.forEach((docSnap) => {
+      const i = docSnap.data() as Record<string, unknown>;
+      adminInvites.push({
+        email: String(i.email || docSnap.id).toLowerCase(),
+        displayName: String(i.displayName || ""),
+        uid: String(i.uid || ""),
+        role: "admin",
+        active: i.active !== false,
+        passwordEnabled: Boolean(i.passwordEnabled),
+        grantedAt: Number(i.grantedAt || 0),
+        grantedBy: String(i.grantedBy || ""),
+        grantedByUid: String(i.grantedByUid || ""),
+      });
+    });
+    adminInvites.sort((a, b) => b.grantedAt - a.grantedAt);
+  }
+
   const configSource = fsConfigSnap?.exists() ? fsConfigSnap.data() : DEFAULT_APP_CONFIG;
 
   return {
@@ -518,6 +593,7 @@ export async function loadAdminDashboardData(): Promise<AdminDashboardSnapshot> 
     communities,
     reports,
     logs,
+    adminInvites,
     warnings,
   };
 }
@@ -608,6 +684,144 @@ export async function sendGlobalBroadcastAsOwner(
   await saveAppGlobalConfig(nextConfig, actor);
   await writeAdminAuditLog(actor, "SEND_BROADCAST", "appConfig/global", cleanTitle);
   return nextConfig;
+}
+
+export async function grantDelegatedAdminAccess(
+  input: { email: string; displayName?: string; password?: string },
+  actor: User,
+): Promise<{ invite: AdminInviteItem; message: string; warning?: string }> {
+  const idToken = await actor.getIdToken();
+  const res = await fetch("/api/admin/delegated-admins", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${idToken}`,
+    },
+    body: JSON.stringify({
+      email: input.email,
+      displayName: input.displayName || "",
+      password: input.password || "",
+    }),
+    cache: "no-store",
+  });
+
+  const data = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    error?: string;
+    email?: string;
+    displayName?: string;
+    authAccountCreated?: boolean;
+    authAccountExists?: boolean;
+    emailPasswordDisabled?: boolean;
+    createdUid?: string;
+    message?: string;
+  };
+
+  if (!res.ok || !data.ok || !data.email) {
+    throw new Error(data.error || "Could not grant delegated admin access.");
+  }
+
+  const targetEmail = data.email.trim().toLowerCase();
+  const now = Date.now();
+  const invite: AdminInviteItem = {
+    email: targetEmail,
+    displayName: (data.displayName || input.displayName || "").trim().slice(0, 80),
+    uid: (data.createdUid || "").trim().slice(0, 128),
+    role: "admin",
+    active: true,
+    passwordEnabled: Boolean(data.authAccountCreated || data.authAccountExists),
+    grantedAt: now,
+    grantedBy: (actor.email || getConfiguredOwnerEmail()).toLowerCase().slice(0, 254),
+    grantedByUid: actor.uid.slice(0, 128),
+  };
+
+  await setDoc(doc(db, "adminInvites", targetEmail), invite, { merge: true }).catch((err) =>
+    handleFirestoreError(err, OperationType.WRITE, `adminInvites/${targetEmail}`),
+  );
+
+  if (invite.uid) {
+    await setDoc(
+      doc(db, "admins", invite.uid),
+      {
+        uid: invite.uid,
+        email: targetEmail,
+        role: "admin",
+        active: true,
+        grantedAt: now,
+        grantedBy: actor.uid,
+      },
+      { merge: true },
+    ).catch((err) => handleFirestoreError(err, OperationType.WRITE, `admins/${invite.uid}`));
+  }
+
+  await writeAdminAuditLog(
+    { uid: actor.uid, email: actor.email || getConfiguredOwnerEmail() },
+    "GRANT_ADMIN_ACCESS",
+    `adminInvites/${targetEmail}`,
+    `PasswordProvisioned=${invite.passwordEnabled}`,
+  );
+
+  return {
+    invite,
+    message: data.message || `Admin access granted for ${targetEmail}.`,
+    warning: data.emailPasswordDisabled ? data.message : undefined,
+  };
+}
+
+export async function toggleDelegatedAdminAccess(
+  targetEmailRaw: string,
+  active: boolean,
+  actor: { uid: string; email: string },
+): Promise<void> {
+  const targetEmail = targetEmailRaw.trim().toLowerCase();
+  if (!targetEmail || targetEmail === getConfiguredOwnerEmail()) {
+    throw new Error("The Permanent Root Owner cannot be paused or modified.");
+  }
+
+  await updateDoc(doc(db, "adminInvites", targetEmail), { active }).catch((err) =>
+    handleFirestoreError(err, OperationType.UPDATE, `adminInvites/${targetEmail}`),
+  );
+
+  const adminsSnap = await getDocs(collection(db, "admins")).catch(() => null);
+  if (adminsSnap) {
+    await Promise.all(
+      adminsSnap.docs
+        .filter((d) => String(d.data()?.email || "").trim().toLowerCase() === targetEmail && d.id !== actor.uid)
+        .map((d) => updateDoc(doc(db, "admins", d.id), { active }).catch(() => undefined)),
+    );
+  }
+
+  await writeAdminAuditLog(
+    actor,
+    active ? "RESUME_ADMIN_ACCESS" : "PAUSE_ADMIN_ACCESS",
+    `adminInvites/${targetEmail}`,
+    `Active=${active}`,
+  );
+}
+
+export async function revokeDelegatedAdminAccess(
+  targetEmailRaw: string,
+  actor: { uid: string; email: string },
+): Promise<void> {
+  const targetEmail = targetEmailRaw.trim().toLowerCase();
+  if (!targetEmail || targetEmail === getConfiguredOwnerEmail()) {
+    throw new Error("The Permanent Root Owner cannot be revoked.");
+  }
+
+  await deleteDoc(doc(db, "adminInvites", targetEmail)).catch((err) =>
+    handleFirestoreError(err, OperationType.DELETE, `adminInvites/${targetEmail}`),
+  );
+
+  const adminsSnap = await getDocs(collection(db, "admins")).catch(() => null);
+  if (adminsSnap) {
+    await Promise.all(
+      adminsSnap.docs
+        .filter((d) => String(d.data()?.email || "").trim().toLowerCase() === targetEmail && d.id !== actor.uid)
+        .map((d) => deleteDoc(doc(db, "admins", d.id)).catch(() => undefined)),
+    );
+  }
+
+  await writeAdminAuditLog(actor, "REVOKE_ADMIN_ACCESS", `adminInvites/${targetEmail}`, "Revoked admin access");
 }
 
 export function getAuthUidSafe(): string | null {

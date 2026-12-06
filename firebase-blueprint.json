@@ -8,10 +8,28 @@
         "uid": { "type": "string", "maxLength": 128 },
         "email": { "type": "string", "maxLength": 254 },
         "role": { "type": "string", "enum": ["owner", "admin"] },
+        "active": { "type": "boolean" },
         "grantedAt": { "type": "number" },
         "grantedBy": { "type": "string", "maxLength": 128 }
       },
       "required": ["uid", "email", "role"]
+    },
+    "AdminInvite": {
+      "title": "AdminInvite",
+      "description": "Delegated admin email access grant managed exclusively by the Permanent Owner.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 254 },
+        "displayName": { "type": "string", "maxLength": 80 },
+        "uid": { "type": "string", "maxLength": 128 },
+        "role": { "type": "string", "enum": ["admin"] },
+        "active": { "type": "boolean" },
+        "passwordEnabled": { "type": "boolean" },
+        "grantedAt": { "type": "number" },
+        "grantedBy": { "type": "string", "maxLength": 254 },
+        "grantedByUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["email", "role", "active", "grantedAt"]
     },
     "AppGlobalConfig": {
       "title": "AppGlobalConfig",
@@ -310,6 +328,10 @@
     "/admins/{uid}": {
       "schema": { "$ref": "#/entities/AdminRecord" },
       "description": "Owner/admin privilege documents"
+    },
+    "/adminInvites/{inviteEmail}": {
+      "schema": { "$ref": "#/entities/AdminInvite" },
+      "description": "Delegated admin access grants controlled by Permanent Owner"
     },
     "/appConfig/{configId}": {
       "schema": { "$ref": "#/entities/AppGlobalConfig" },

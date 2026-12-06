@@ -8,25 +8,68 @@ service cloud.firestore {
     function isValidId(id) { return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
     function blocked(uid) { return signedIn() && exists(/databases/$(database)/documents/blocks/$(request.auth.uid + '_' + uid)); }
 
-    function isOwnerEmail() {
+    function isValidEmailDocId(id) {
+      return id is string
+        && id.size() >= 3
+        && id.size() <= 254
+        && id == id.lower()
+        && !id.matches('.*[/\\\\\\s].*')
+        && id.matches('^[^@]+@[^@]+\\.[^@]+$');
+    }
+
+    function isPermanentOwner() {
       return signedIn()
         && request.auth.token.email_verified == true
-        && request.auth.token.email == 'did78994@gmail.com';
+        && request.auth.token.email != null
+        && request.auth.token.email.lower() == 'did78994@gmail.com';
+    }
+
+    function isInvitedAdminEmail() {
+      return signedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email != null
+        && exists(/databases/$(database)/documents/adminInvites/$(request.auth.token.email.lower()))
+        && get(/databases/$(database)/documents/adminInvites/$(request.auth.token.email.lower())).data.active == true;
+    }
+
+    function isDelegatedAdminByRecord() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.active != false
+        && (
+          !('email' in get(/databases/$(database)/documents/admins/$(request.auth.uid)).data)
+          || (
+            exists(/databases/$(database)/documents/adminInvites/$(get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.email.lower()))
+            && get(/databases/$(database)/documents/adminInvites/$(get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.email.lower())).data.active == true
+          )
+        );
     }
 
     function isOwner() {
-      return signedIn() && (
-        isOwnerEmail() ||
-        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
-      );
+      return isPermanentOwner() || isInvitedAdminEmail() || isDelegatedAdminByRecord();
     }
 
     function isValidAdminRecord(data, uid) {
       return data.keys().hasAll(['uid', 'email', 'role'])
-        && data.keys().hasOnly(['uid', 'email', 'role', 'grantedAt', 'grantedBy'])
+        && data.keys().hasOnly(['uid', 'email', 'role', 'active', 'grantedAt', 'grantedBy'])
         && data.uid is string && data.uid == uid
         && data.email is string && data.email.size() <= 254
-        && data.role in ['owner', 'admin'];
+        && data.role in ['owner', 'admin']
+        && (!('active' in data) || data.active is bool);
+    }
+
+    function isValidAdminInvite(data, inviteEmail) {
+      return data.keys().hasAll(['email', 'role', 'active', 'grantedAt'])
+        && data.keys().hasOnly(['email', 'displayName', 'uid', 'role', 'active', 'passwordEnabled', 'grantedAt', 'grantedBy', 'grantedByUid'])
+        && data.email is string && data.email == inviteEmail
+        && data.role == 'admin'
+        && data.active is bool
+        && data.grantedAt is number
+        && (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 80))
+        && (!('uid' in data) || (data.uid is string && data.uid.size() <= 128))
+        && (!('passwordEnabled' in data) || data.passwordEnabled is bool)
+        && (!('grantedBy' in data) || (data.grantedBy is string && data.grantedBy.size() <= 254))
+        && (!('grantedByUid' in data) || (data.grantedByUid is string && data.grantedByUid.size() <= 128));
     }
 
     function isValidAppConfig(data) {
@@ -61,11 +104,28 @@ service cloud.firestore {
 
     // Owner / Admin privilege registry
     match /admins/{uid} {
-      allow get: if isValidId(uid) && (self(uid) || isOwner());
-      allow list: if isOwner();
-      allow create: if isValidId(uid) && isValidAdminRecord(request.resource.data, uid) && (isOwner() || (self(uid) && isOwnerEmail()));
-      allow update: if isValidId(uid) && isOwner() && isValidAdminRecord(request.resource.data, uid);
-      allow delete: if isValidId(uid) && isOwner() && uid != request.auth.uid;
+      allow get: if isValidId(uid) && (self(uid) || isPermanentOwner() || isOwner());
+      allow list: if isPermanentOwner();
+      allow create: if isValidId(uid) && isValidAdminRecord(request.resource.data, uid) && (
+        isPermanentOwner()
+        || (self(uid) && isInvitedAdminEmail() && request.resource.data.role == 'admin')
+      );
+      allow update: if isValidId(uid) && isPermanentOwner() && isValidAdminRecord(request.resource.data, uid);
+      allow delete: if isValidId(uid) && isPermanentOwner() && uid != request.auth.uid;
+    }
+
+    // Permanent Owner-managed admin email grants
+    match /adminInvites/{inviteEmail} {
+      allow get: if isValidEmailDocId(inviteEmail) && (
+        isPermanentOwner()
+        || (signedIn() && request.auth.token.email != null && request.auth.token.email.lower() == inviteEmail)
+      );
+      allow list: if isPermanentOwner();
+      allow create, update: if isValidEmailDocId(inviteEmail)
+        && isPermanentOwner()
+        && inviteEmail != 'did78994@gmail.com'
+        && isValidAdminInvite(request.resource.data, inviteEmail);
+      allow delete: if isValidEmailDocId(inviteEmail) && isPermanentOwner() && inviteEmail != 'did78994@gmail.com';
     }
 
     // Global owner-controlled configuration (readable by clients for maintenance/announcements/feature flags)

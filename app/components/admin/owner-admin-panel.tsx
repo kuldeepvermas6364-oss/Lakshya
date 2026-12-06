@@ -21,15 +21,19 @@ import {
   deleteCommunityPostAsOwner,
   deleteCommunitySpaceAsOwner,
   getConfiguredOwnerEmail,
+  grantDelegatedAdminAccess,
   loadAdminDashboardData,
+  revokeDelegatedAdminAccess,
   saveAppGlobalConfig,
   sendGlobalBroadcastAsOwner,
+  toggleDelegatedAdminAccess,
   updateReportStatusAsOwner,
   updateUserAdminControl,
   verifyOwnerAccess,
   type AdminAuditLogItem,
   type AdminCommunityItem,
   type AdminDashboardSnapshot,
+  type AdminInviteItem,
   type AdminPostItem,
   type AdminReportItem,
   type AdminUserItem,
@@ -38,7 +42,7 @@ import {
   type OwnerVerificationResult,
 } from "../../../lib/admin-config";
 
-type AdminSection = "overview" | "controls" | "users" | "moderation" | "broadcast" | "rules";
+type AdminSection = "overview" | "controls" | "users" | "moderation" | "broadcast" | "access" | "rules";
 
 const FEATURE_META: Array<{ key: keyof AppFeaturesConfig; label: string; desc: string; icon: string }> = [
   { key: "aiTutor", label: "Lakshya AI Tutor", desc: "AI Chat, Study Coach & Floating Copilot", icon: "sparkles" },
@@ -77,12 +81,20 @@ export default function OwnerAdminPanel({ currentUser }: { currentUser: User | n
   const [communities, setCommunities] = useState<AdminCommunityItem[]>([]);
   const [reports, setReports] = useState<AdminReportItem[]>([]);
   const [logs, setLogs] = useState<AdminAuditLogItem[]>([]);
+  const [adminInvites, setAdminInvites] = useState<AdminInviteItem[]>([]);
   const [warnings, setWarnings] = useState<string[]>([]);
 
   const [userSearch, setUserSearch] = useState("");
   const [userFilter, setUserFilter] = useState<"all" | "online" | "suspended" | "staff">("all");
   const [postSearch, setPostSearch] = useState("");
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  const [inviteEmail, setInviteEmail] = useState("");
+  const [inviteName, setInviteName] = useState("");
+  const [invitePassword, setInvitePassword] = useState("");
+  const [showInvitePassword, setShowInvitePassword] = useState(false);
+  const [inviteBusy, setInviteBusy] = useState(false);
+  const [confirmRevokeEmail, setConfirmRevokeEmail] = useState<string | null>(null);
 
   const [broadcastTitle, setBroadcastTitle] = useState("");
   const [broadcastMessage, setBroadcastMessage] = useState("");
@@ -95,34 +107,40 @@ export default function OwnerAdminPanel({ currentUser }: { currentUser: User | n
     if (!currentUser) {
       setUnlocked(false);
       setVerification(null);
+      setAdminInvites([]);
     }
   }, [currentUser, emailInput]);
 
-  const refreshDashboard = useCallback(async () => {
-    setLoadingData(true);
-    setErrorBanner("");
-    try {
-      const [snapshot, health]: [AdminDashboardSnapshot, { ok: boolean; error?: string }] = await Promise.all([
-        loadAdminDashboardData(),
-        testFirestoreConnection(),
-      ]);
-      setConfig(snapshot.config);
-      setUsers(snapshot.users);
-      setPosts(snapshot.posts);
-      setCommunities(snapshot.communities);
-      setReports(snapshot.reports);
-      setLogs(snapshot.logs);
-      setWarnings(snapshot.warnings);
-      setFirestoreHealthy(health.ok);
-      if (!health.ok && health.error) {
-        setWarnings((prev) => Array.from(new Set([...prev, health.error!])));
+  const refreshDashboard = useCallback(
+    async (isPermOwnerOverride?: boolean) => {
+      setLoadingData(true);
+      setErrorBanner("");
+      try {
+        const permOwnerFlag = isPermOwnerOverride ?? Boolean(verification?.isPermanentOwner);
+        const [snapshot, health]: [AdminDashboardSnapshot, { ok: boolean; error?: string }] = await Promise.all([
+          loadAdminDashboardData(permOwnerFlag),
+          testFirestoreConnection(),
+        ]);
+        setConfig(snapshot.config);
+        setUsers(snapshot.users);
+        setPosts(snapshot.posts);
+        setCommunities(snapshot.communities);
+        setReports(snapshot.reports);
+        setLogs(snapshot.logs);
+        setAdminInvites(snapshot.adminInvites);
+        setWarnings(snapshot.warnings);
+        setFirestoreHealthy(health.ok);
+        if (!health.ok && health.error) {
+          setWarnings((prev) => Array.from(new Set([...prev, health.error!])));
+        }
+      } catch (err) {
+        setErrorBanner(err instanceof Error ? err.message : "Could not load Firebase admin data.");
+      } finally {
+        setLoadingData(false);
       }
-    } catch (err) {
-      setErrorBanner(err instanceof Error ? err.message : "Could not load Firebase admin data.");
-    } finally {
-      setLoadingData(false);
-    }
-  }, []);
+    },
+    [verification?.isPermanentOwner],
+  );
 
   async function completeOwnerVerification(signedUser: User) {
     const check = await verifyOwnerAccess(signedUser);
@@ -130,19 +148,23 @@ export default function OwnerAdminPanel({ currentUser }: { currentUser: User | n
 
     if (!check.isOwner) {
       setUnlocked(false);
-      setAuthError(check.reason || "This account does not have owner permission.");
+      setAuthError(check.reason || "This account does not have owner or admin permission.");
       return;
     }
 
-    if (!check.hasFirestoreAdminDoc) {
+    if (!check.hasFirestoreAdminDoc && (check.isPermanentOwner || check.emailVerified)) {
       await bootstrapOwnerAdminRecords(signedUser).catch(() => null);
       const refreshed = await verifyOwnerAccess(signedUser);
       setVerification(refreshed);
     }
 
+    if (!check.isPermanentOwner && section === "access") {
+      setSection("overview");
+    }
+
     setPasswordInput("");
     setUnlocked(true);
-    await refreshDashboard();
+    await refreshDashboard(check.isPermanentOwner);
   }
 
   async function handleOwnerUnlock(e: FormEvent) {
@@ -345,6 +367,71 @@ export default function OwnerAdminPanel({ currentUser }: { currentUser: User | n
     }
   }
 
+  async function handleGrantAdminAccess(e: FormEvent) {
+    e.preventDefault();
+    if (!auth.currentUser || !verification?.isPermanentOwner) return;
+    setInviteBusy(true);
+    setErrorBanner("");
+    setStatusBanner("");
+    try {
+      const result = await grantDelegatedAdminAccess(
+        {
+          email: inviteEmail,
+          displayName: inviteName,
+          password: invitePassword,
+        },
+        auth.currentUser,
+      );
+      setAdminInvites((prev) => [
+        result.invite,
+        ...prev.filter((item) => item.email !== result.invite.email),
+      ]);
+      setInviteEmail("");
+      setInviteName("");
+      setInvitePassword("");
+      setStatusBanner(result.message);
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : "Could not grant admin access.");
+    } finally {
+      setInviteBusy(false);
+    }
+  }
+
+  async function handleToggleAdminInvite(email: string, nextActive: boolean) {
+    if (!auth.currentUser || !verification?.isPermanentOwner) return;
+    setErrorBanner("");
+    setStatusBanner("");
+    try {
+      await toggleDelegatedAdminAccess(email, nextActive, {
+        uid: auth.currentUser.uid,
+        email: auth.currentUser.email || configuredOwnerEmail,
+      });
+      setAdminInvites((prev) =>
+        prev.map((item) => (item.email === email ? { ...item, active: nextActive } : item)),
+      );
+      setStatusBanner(nextActive ? `Resumed admin access for ${email}.` : `Paused admin access for ${email}.`);
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : "Could not update admin access.");
+    }
+  }
+
+  async function handleRevokeAdminInvite(email: string) {
+    if (!auth.currentUser || !verification?.isPermanentOwner) return;
+    setErrorBanner("");
+    setStatusBanner("");
+    try {
+      await revokeDelegatedAdminAccess(email, {
+        uid: auth.currentUser.uid,
+        email: auth.currentUser.email || configuredOwnerEmail,
+      });
+      setAdminInvites((prev) => prev.filter((item) => item.email !== email));
+      setConfirmRevokeEmail(null);
+      setStatusBanner(`Revoked admin access for ${email}.`);
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : "Could not revoke admin access.");
+    }
+  }
+
   const filteredUsers = useMemo(() => {
     const q = userSearch.trim().toLowerCase();
     return users.filter((u) => {
@@ -375,11 +462,11 @@ export default function OwnerAdminPanel({ currentUser }: { currentUser: User | n
         <div className="panel-head">
           <div>
             <p className="eyebrow" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-              <LakshyaIcon name="shield" size={13} /> OWNER CONTROL CENTER
+              <LakshyaIcon name="shield" size={13} /> OWNER & ADMIN CONTROL CENTER
             </p>
-            <h2>Sign in with Owner ID & Password</h2>
+            <h2>Sign in with Owner or Admin Access</h2>
             <p className="muted" style={{ margin: "4px 0 0" }}>
-              Restricted solely to the application owner via Firebase Authentication and Firebase Security Rules.
+              Permanent Owner (<code>{configuredOwnerEmail}</code>) or Admin IDs approved by the Owner can unlock this console via Google or Email &amp; Password.
             </p>
           </div>
           <span className="tag">
@@ -401,7 +488,7 @@ export default function OwnerAdminPanel({ currentUser }: { currentUser: User | n
 
         <form onSubmit={handleOwnerUnlock} style={{ maxWidth: 460 }}>
           <label className="lk-field">
-            <span>Owner ID (Firebase Email)</span>
+            <span>Owner / Admin Email ID</span>
             <input
               type="email"
               value={emailInput}
@@ -420,7 +507,7 @@ export default function OwnerAdminPanel({ currentUser }: { currentUser: User | n
                 type={showPassword ? "text" : "password"}
                 value={passwordInput}
                 onChange={(e) => setPasswordInput(e.target.value)}
-                placeholder="Enter your Firebase owner password"
+                placeholder="Enter your Owner or Admin password"
                 autoComplete="current-password"
                 required
                 minLength={6}
@@ -455,7 +542,7 @@ export default function OwnerAdminPanel({ currentUser }: { currentUser: User | n
             <div className="notice-card" style={{ marginBottom: 12 }}>
               <div>
                 <strong>Email verification required</strong>
-                <p>Verify {verification.email} in Firebase Auth or add UID <code>{verification.uid}</code> under <code>admins</code> in Firebase.</p>
+                <p>Verify {verification.email} in Firebase Auth or sign in with Google using your owner email.</p>
               </div>
               <button type="button" className="secondary" onClick={handleSendVerificationEmail} disabled={authBusy}>
                 Send verification email
@@ -466,7 +553,7 @@ export default function OwnerAdminPanel({ currentUser }: { currentUser: User | n
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 8 }}>
             <button type="submit" className="primary" disabled={authBusy || !firebaseConfigured}>
               <LakshyaIcon name="shield" size={15} />
-              {authBusy ? "Verifying Owner..." : "Unlock with ID & Password"}
+              {authBusy ? "Verifying Access..." : "Unlock with ID & Password"}
             </button>
             <button
               type="button"
@@ -474,16 +561,16 @@ export default function OwnerAdminPanel({ currentUser }: { currentUser: User | n
               onClick={handleGoogleOwnerUnlock}
               disabled={authBusy || !firebaseConfigured}
             >
-              <GoogleMark size={15} /> Continue with Google (Owner)
+              <GoogleMark size={15} /> Continue with Google
             </button>
-            {currentUser?.email?.toLowerCase() === configuredOwnerEmail && (
+            {currentUser && (
               <button
                 type="button"
                 className="secondary"
                 onClick={handleUnlockCurrentSession}
                 disabled={authBusy || !firebaseConfigured}
               >
-                <LakshyaIcon name="check" size={14} /> Verify Current Session
+                <LakshyaIcon name="check" size={14} /> Verify Current Session ({currentUser.email || "Signed in"})
               </button>
             )}
           </div>
@@ -498,11 +585,13 @@ export default function OwnerAdminPanel({ currentUser }: { currentUser: User | n
         <div className="panel-head" style={{ marginBottom: 12 }}>
           <div>
             <p className="eyebrow" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-              <LakshyaIcon name="shield" size={13} /> OWNER CONSOLE ACTIVE
+              <LakshyaIcon name={verification?.isPermanentOwner ? "crown" : "shield"} size={13} />{" "}
+              {verification?.isPermanentOwner ? "PERMANENT OWNER CONSOLE ACTIVE" : "AUTHORIZED ADMIN CONSOLE ACTIVE"}
             </p>
             <h2 style={{ margin: 0 }}>Lakshya App Control Center</h2>
             <p className="muted" style={{ margin: "4px 0 0" }}>
-              Signed in as <strong>{verification?.email || configuredOwnerEmail}</strong> · UID{" "}
+              Signed in as <strong>{verification?.email || configuredOwnerEmail}</strong> ·{" "}
+              <span className="tag">{verification?.isPermanentOwner ? "Permanent Owner" : "Delegated Admin"}</span> · UID{" "}
               <code>{verification?.uid}</code>
             </p>
           </div>
@@ -530,6 +619,9 @@ export default function OwnerAdminPanel({ currentUser }: { currentUser: User | n
             ["users", "users", `Users (${users.length})`],
             ["moderation", "shield", `Moderation (${posts.length + openReportsCount})`],
             ["broadcast", "bell", "Broadcast & Logs"],
+            ...(verification?.isPermanentOwner
+              ? ([["access", "user-plus", `Admin Access (${adminInvites.length + 1})`]] as const)
+              : []),
             ["rules", "lock", "Firebase Rules"],
           ] as const).map(([id, icon, label]) => (
             <button
@@ -1149,6 +1241,175 @@ export default function OwnerAdminPanel({ currentUser }: { currentUser: User | n
                           {log.actorEmail} · {log.createdAt ? new Date(log.createdAt).toLocaleString("en-IN") : ""}
                         </small>
                       </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+
+      {section === "access" && verification?.isPermanentOwner && (
+        <div style={{ display: "grid", gap: 16 }}>
+          <section className="panel">
+            <div className="panel-head">
+              <div>
+                <p className="eyebrow">PERMANENT ROOT OWNER</p>
+                <h2>Owner & Delegated Admin Access</h2>
+                <p className="muted" style={{ margin: "4px 0 0" }}>
+                  Only the Permanent Owner can grant, pause, or revoke Admin Panel access for other email IDs.
+                </p>
+              </div>
+              <span className="tag active-tag">
+                <LakshyaIcon name="crown" size={12} /> Permanent Owner
+              </span>
+            </div>
+
+            <div className="person-card" style={{ marginBottom: 16 }}>
+              <div className="person-info">
+                <div className="avatar">
+                  <LakshyaIcon name="crown" size={16} />
+                </div>
+                <div>
+                  <strong>
+                    {configuredOwnerEmail} <span className="tag active-tag">Permanent Owner</span>
+                  </strong>
+                  <small>Locked root owner · Can manage all settings, users, and delegate admin IDs · Cannot be removed</small>
+                </div>
+              </div>
+            </div>
+
+            <form onSubmit={handleGrantAdminAccess} style={{ display: "grid", gap: 10, maxWidth: 540 }}>
+              <h3 style={{ margin: "4px 0" }}>Grant Admin Panel Access to Another ID</h3>
+              <label className="lk-field" style={{ marginBottom: 0 }}>
+                <span>Admin Email ID *</span>
+                <input
+                  type="email"
+                  value={inviteEmail}
+                  onChange={(e) => setInviteEmail(e.target.value)}
+                  placeholder="co-admin@gmail.com"
+                  required
+                  maxLength={254}
+                />
+              </label>
+
+              <label className="lk-field" style={{ marginBottom: 0 }}>
+                <span>Admin Name / Label (Optional)</span>
+                <input
+                  type="text"
+                  value={inviteName}
+                  onChange={(e) => setInviteName(e.target.value)}
+                  placeholder="e.g. Content Manager"
+                  maxLength={80}
+                />
+              </label>
+
+              <label className="lk-field" style={{ marginBottom: 0 }}>
+                <span>Login Password (Optional — leave blank for Google Sign-In only)</span>
+                <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
+                  <input
+                    type={showInvitePassword ? "text" : "password"}
+                    value={invitePassword}
+                    onChange={(e) => setInvitePassword(e.target.value)}
+                    placeholder="At least 6 characters (optional)"
+                    minLength={6}
+                    maxLength={128}
+                    style={{ paddingRight: 44 }}
+                  />
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => setShowInvitePassword((v) => !v)}
+                    aria-label={showInvitePassword ? "Hide admin password" : "Show admin password"}
+                    style={{ position: "absolute", right: 6, padding: "6px 8px", minHeight: 30 }}
+                  >
+                    <LakshyaIcon name={showInvitePassword ? "eye-off" : "eye"} size={14} />
+                  </button>
+                </div>
+                <small className="muted" style={{ display: "block", marginTop: 4 }}>
+                  Google Sign-In works immediately for any authorized email. If you enter a password, Firebase Console must have Email/Password sign-in enabled to provision password login for new accounts.
+                </small>
+              </label>
+
+              <div>
+                <button type="submit" className="primary" disabled={inviteBusy}>
+                  <LakshyaIcon name="user-plus" size={14} /> {inviteBusy ? "Granting Access..." : "Grant Admin Access"}
+                </button>
+              </div>
+            </form>
+          </section>
+
+          <section className="panel">
+            <div className="panel-head">
+              <div>
+                <p className="eyebrow">DELEGATED ADMINS ({adminInvites.length})</p>
+                <h2>Authorized Admin IDs</h2>
+              </div>
+            </div>
+
+            {adminInvites.length === 0 ? (
+              <p className="muted">No additional admin IDs granted yet. Add an email above to give someone Admin Panel access.</p>
+            ) : (
+              <div style={{ display: "grid", gap: 10 }}>
+                {adminInvites.map((inv) => (
+                  <div key={inv.email} className="person-card" style={{ flexWrap: "wrap" }}>
+                    <div className="person-info">
+                      <div className="avatar">{(inv.displayName || inv.email)[0].toUpperCase()}</div>
+                      <div>
+                        <strong>
+                          {inv.displayName || inv.email}{" "}
+                          <span className={inv.active ? "tag active-tag" : "tag"}>
+                            {inv.active ? "Active Admin" : "Paused"}
+                          </span>{" "}
+                          <span className="tag">
+                            {inv.passwordEnabled ? "Google + Password" : "Google Sign-In"}
+                          </span>
+                        </strong>
+                        <small>{inv.email}</small>
+                        <small>
+                          Granted {inv.grantedAt ? new Date(inv.grantedAt).toLocaleString("en-IN") : "recently"} by{" "}
+                          {inv.grantedBy || configuredOwnerEmail}
+                        </small>
+                      </div>
+                    </div>
+
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                      <button
+                        type="button"
+                        className="secondary"
+                        onClick={() => void handleToggleAdminInvite(inv.email, !inv.active)}
+                      >
+                        <LakshyaIcon name={inv.active ? "lock" : "check"} size={13} />
+                        {inv.active ? "Pause Access" : "Resume Access"}
+                      </button>
+
+                      {confirmRevokeEmail === inv.email ? (
+                        <>
+                          <button
+                            type="button"
+                            className="primary"
+                            onClick={() => void handleRevokeAdminInvite(inv.email)}
+                          >
+                            Confirm Revoke
+                          </button>
+                          <button
+                            type="button"
+                            className="secondary"
+                            onClick={() => setConfirmRevokeEmail(null)}
+                          >
+                            Cancel
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          className="secondary"
+                          onClick={() => setConfirmRevokeEmail(inv.email)}
+                        >
+                          <LakshyaIcon name="trash" size={13} /> Revoke
+                        </button>
+                      )}
                     </div>
                   </div>
                 ))}
