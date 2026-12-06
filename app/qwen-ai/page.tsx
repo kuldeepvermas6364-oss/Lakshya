@@ -35,11 +35,26 @@ export default function QwenTestPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [selectedModel, setSelectedModel] = useState<string>(models[0][0]);
+  const [userInitial, setUserInitial] = useState("U");
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, loading]);
+
+  useEffect(() => {
+    let active = true;
+    import("@/lib/firebase")
+      .then(({ auth }) => {
+        if (!active) return;
+        const name = auth.currentUser?.displayName || auth.currentUser?.email || "";
+        if (name) setUserInitial(name.slice(0, 1).toUpperCase());
+      })
+      .catch(() => null);
+    return () => {
+      active = false;
+    };
+  }, []);
 
   async function send(text = input) {
     const value = text.trim();
@@ -110,7 +125,7 @@ export default function QwenTestPage() {
 
         {messages.length === 0 ? (
           <div className="qwen-test-empty">
-            <div className="qwen-orb">Q</div>
+            <div className="qwen-orb"><LakshyaIcon name="brain" size={28}/></div>
             <h2>OpenRouter connection ready to test</h2>
             <p>Send a message below. If the key is connected in Vercel, the reply will come through OpenRouter.</p>
             <div className="qwen-starters">
@@ -123,7 +138,7 @@ export default function QwenTestPage() {
           <div className="qwen-messages">
             {messages.map((message) => (
               <article key={message.id} className={`qwen-message ${message.role}`}>
-                <span className="qwen-avatar">{message.role === "user" ? "K" : <LakshyaIcon name="brain" size={15}/>}</span>
+                <span className="qwen-avatar">{message.role === "user" ? userInitial : <LakshyaIcon name="brain" size={15}/>}</span>
                 <div>
                   <small>{message.role === "user" ? "YOU" : "OPENROUTER AI"}</small>
                   <p>{message.content}</p>

@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { deleteMedia, uploadMedia, type MediaMetadata, type StorageCategory } from "../../../lib/storage";
+import { LakshyaIcon } from "../lakshya-icon";
 
 type Props = {
   category?: StorageCategory;
@@ -68,7 +69,7 @@ export function MediaUploader({ category = "posts", multiple = true, accept = "i
       onDragLeave={() => setDragging(false)}
       onDrop={(event) => { event.preventDefault(); setDragging(false); addFiles(event.dataTransfer.files); }}
     >
-      <span className="storage-icon">↑</span>
+      <span className="storage-icon"><LakshyaIcon name="upload" size={16} /></span>
       <strong>Add {category === "study-materials" ? "study material" : "media"}</strong>
       <small>Images, videos, PDF, documents & ZIP · secure upload · optimized delivery</small>
     </button>
@@ -78,7 +79,7 @@ export function MediaUploader({ category = "posts", multiple = true, accept = "i
       {items.map((item) => <div className="storage-item" key={item.id}>
         <div className="storage-file-icon">{item.file.type.startsWith("image/") ? "IMG" : item.file.type.startsWith("video/") ? "VID" : "DOC"}</div>
         <div className="storage-info"><strong>{item.file.name}</strong><small>{formatSize(item.file.size)} · {item.state === "uploading" ? `Uploading ${item.progress}%` : item.state === "ready" ? "Uploaded" : item.state === "error" ? item.error : "Waiting"}</small>{item.state === "uploading" && <div className="storage-progress"><span style={{ width: `${item.progress}%` }} /></div>}</div>
-        <div className="storage-controls">{item.state === "error" && <button type="button" onClick={() => retry(item)}>Retry</button>}<button type="button" onClick={() => void remove(item)} aria-label={`Remove ${item.file.name}`}>×</button></div>
+        <div className="storage-controls">{item.state === "error" && <button type="button" onClick={() => retry(item)}>Retry</button>}<button type="button" onClick={() => void remove(item)} aria-label={`Remove ${item.file.name}`}><LakshyaIcon name="close" size={14} /></button></div>
       </div>)}
     </div>}
     <style jsx>{`.storage-uploader{width:100%}.storage-drop{width:100%;border:1px dashed #c8d0e2;background:linear-gradient(135deg,#f8f9ff,#fbf5ff);border-radius:14px;padding:20px 14px;display:flex;flex-direction:column;align-items:center;gap:5px;cursor:pointer;transition:transform .2s ease,border-color .2s ease,background .2s ease}.storage-drop:hover,.storage-drop.is-dragging{transform:translateY(-1px);border-color:#87929d;background:#f4f7f9}.storage-icon{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,#596cff,#a04de8);color:#fff;box-shadow:0 8px 18px #6d63e52b;display:grid;place-items:center;font-weight:900;font-size:17px;margin-bottom:3px}.storage-drop strong{font-size:12px}.storage-drop small{font-size:9px;color:#87919b;text-align:center}.storage-list{display:grid;gap:7px;margin-top:9px}.storage-item{display:flex;align-items:center;gap:9px;padding:9px;border:1px solid #e0e5ef;background:#ffffffd9;border-radius:11px}.storage-file-icon{width:34px;height:34px;border-radius:9px;background:#eef0ff;display:grid;place-items:center;font-size:7px;font-weight:900}.storage-info{min-width:0;flex:1}.storage-info strong,.storage-info small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.storage-info strong{font-size:10px}.storage-info small{font-size:8px;color:#8a949e;margin-top:3px}.storage-progress{height:3px;background:#e9edf0;border-radius:99px;overflow:hidden;margin-top:6px}.storage-progress span{display:block;height:100%;background:linear-gradient(90deg,#596cff,#a04de8);border-radius:99px;transition:width .2s ease}.storage-controls{display:flex;align-items:center;gap:5px}.storage-controls button{border:0;background:none;font-size:9px;font-weight:800;color:#68737d;cursor:pointer;padding:5px}.storage-controls button:last-child{font-size:17px;padding:2px 5px}`}</style>

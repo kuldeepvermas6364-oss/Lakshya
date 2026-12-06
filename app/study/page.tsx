@@ -97,7 +97,7 @@ export default function StudyPage(){
     <header className="study-topbar">
       <Link href="/" className="study-back" aria-label="Back"><LakshyaIcon name="chevron-left" size={18}/></Link>
       <div><h1>Study / पढ़ाई</h1><p>Class 12 • PCM + Languages</p></div>
-      <div className="xp-pill"><span>✦</span><b>{overallProgress}%</b><small>progress</small></div>
+      <div className="xp-pill"><span><LakshyaIcon name="sparkles" size={16}/></span><b>{overallProgress}%</b><small>progress</small></div>
     </header>
 
     <Link href="/pyq" className="study-ai-menu" aria-label="Open AI Intelligence">
@@ -109,7 +109,7 @@ export default function StudyPage(){
     <nav className="study-tabs" aria-label="Study sections">
       <button className={tab==="chapters"?"active":""} onClick={()=>setTab("chapters")}>Chapters</button>
       <button className={tab==="materials"?"active":""} onClick={()=>setTab("materials")}>Study Material</button>
-      <Link href="/study/visualizer" className="visualizer-tab">📈 Equation Visualizer</Link>
+      <Link href="/study/visualizer" className="visualizer-tab"><LakshyaIcon name="activity" size={15}/> Equation Visualizer</Link>
     </nav>
 
     {tab==="chapters"?<>
@@ -123,13 +123,13 @@ export default function StudyPage(){
             <span className={`subject-icon ${meta.className}`}><LakshyaIcon name={meta.icon} size={24}/></span>
             <span className="subject-main"><b>{subject}</b><small>{meta.subtitle} • {done}/{subjects[subject].length} chapters completed</small><i><em style={{width:`${pct}%`}}/></i></span>
             <span className="subject-percent">{pct}%</span>
-            <span className="subject-arrow">›</span>
+            <span className="subject-arrow"><LakshyaIcon name="chevron-right" size={18}/></span>
           </Link>
         })}
       </div>
     </>:<>
       <section className="material-head"><p>STUDY MATERIAL / पढ़ाई सामग्री</p><h2>Learn, practise & revise</h2><span>Quiz, Notes, Summary, Flashcards, Practice, PYQ और Tricky Questions — सब एक ही clean format में.</span></section>
-      <div className="material-search"><span>⌕</span><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search chapters / chapters खोजें..."/></div>
+      <div className="material-search"><span><LakshyaIcon name="search" size={16}/></span><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search chapters / chapters खोजें..."/></div>
       <div className="special-materials">
         <Link href="/study/ncert" className="special-card"><span><LakshyaIcon name="notebook" size={20}/></span><div><b>NCERT Library / NCERT लाइब्रेरी</b><small>Class 12 official chapter material</small></div><strong><LakshyaIcon name="arrow-right" size={18}/></strong></Link>
       </div>

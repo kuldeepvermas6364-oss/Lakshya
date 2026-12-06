@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { LakshyaIcon } from "../components/lakshya-icon";
 
 export default function StudyLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -12,15 +13,15 @@ export default function StudyLayout({ children }: { children: React.ReactNode })
       {!isBuilder && (
         <section className="project-folder-wrap" aria-label="Project Lab">
           <Link href="/study/projects" className="project-folder">
-            <span className="project-folder-icon" aria-hidden="true"><span>⌘</span><i /></span>
+            <span className="project-folder-icon" aria-hidden="true"><span><LakshyaIcon name="layers" size={20}/></span><i /></span>
             <span className="project-folder-copy">
               <strong>Project Lab</strong>
               <b>30+ ready-made study tools</b>
               <small>Calculators, quizzes, coding projects & student utilities</small>
             </span>
             <span className="project-actions">
-              <em>Open Builder →</em>
-              <em>Templates →</em>
+              <em>Open Builder <LakshyaIcon name="arrow-right" size={11}/></em>
+              <em>Templates <LakshyaIcon name="arrow-right" size={11}/></em>
             </span>
             <span className="project-folder-glow" aria-hidden="true" />
           </Link>

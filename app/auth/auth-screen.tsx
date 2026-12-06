@@ -7,7 +7,7 @@ import { RecaptchaVerifier, type ConfirmationResult } from "firebase/auth";
 import { createPhoneVerifier, loginUser, loginWithGoogle, logoutUser, registerUser, requestPhoneCode, resetPassword, verifyPhoneCode } from "../../lib/auth";
 import { friendlyAuthError } from "../../lib/auth-errors";
 import { useAuth } from "../../lib/auth-context";
-import { LakshyaIcon } from "../components/lakshya-icon";
+import { GoogleMark, LakshyaIcon } from "../components/lakshya-icon";
 
 export type AuthMode = "login" | "register" | "reset";
 
@@ -139,7 +139,7 @@ export default function AuthScreen({ mode }: { mode: AuthMode }) {
       <form onSubmit={handleSubmit} className="auth-form-premium">
         {mode === "register" && <label><span>Name</span><input value={name} onChange={e => setName(e.target.value)} placeholder="Your name" autoComplete="name" required minLength={3} maxLength={30} /></label>}
         <label><span>Email</span><input value={email} onChange={e => setEmail(e.target.value)} type="email" placeholder="you@example.com" autoComplete="email" required maxLength={254} /></label>
-        {mode !== "reset" && <label><span>Password</span><div className="auth-password-wrap"><input id="lakshya-password" value={password} onChange={e => setPassword(e.target.value)} type={showPassword ? "text" : "password"} placeholder="At least 6 characters" autoComplete={mode === "login" ? "current-password" : "new-password"} required minLength={6} maxLength={128} /><button type="button" className="auth-password-toggle" onClick={() => setShowPassword(v => !v)} aria-controls="lakshya-password" aria-pressed={showPassword} aria-label={showPassword ? "Hide password" : "Show password"}>{showPassword ? "Hide" : "Show"}</button></div></label>}
+        {mode !== "reset" && <label><span>Password</span><div className="auth-password-wrap"><input id="lakshya-password" value={password} onChange={e => setPassword(e.target.value)} type={showPassword ? "text" : "password"} placeholder="At least 6 characters" autoComplete={mode === "login" ? "current-password" : "new-password"} required minLength={6} maxLength={128} /><button type="button" className="auth-password-toggle" onClick={() => setShowPassword(v => !v)} aria-controls="lakshya-password" aria-pressed={showPassword} aria-label={showPassword ? "Hide password" : "Show password"}><LakshyaIcon name={showPassword ? "eye-off" : "eye"} size={15}/></button></div></label>}
         {error && <p className="auth-error-premium" role="alert">{error}</p>}
         {notice && <p className="auth-success-premium" role="status">{notice}</p>}
         <button className="auth-submit-premium" disabled={busy} type="submit"><span>{busy ? "Working…" : mode === "login" ? "Enter Lakshya" : mode === "register" ? "Create my Lakshya" : "Send reset link"}</span><b><LakshyaIcon name="arrow-right" size={15}/></b></button>
@@ -148,7 +148,7 @@ export default function AuthScreen({ mode }: { mode: AuthMode }) {
       {mode !== "reset" && <div className="auth-provider-stack">
         <div className="auth-divider"><span>OR CONTINUE WITH</span></div>
         <button type="button" className="auth-provider-button" onClick={handleGoogleSignIn} disabled={busy}>
-          <span className="auth-google-mark" aria-hidden="true">G</span>
+          <span className="auth-google-mark" aria-hidden="true"><GoogleMark size={17} /></span>
           <span>{busy ? "Please wait…" : "Continue with Google"}</span>
         </button>
       </div>}

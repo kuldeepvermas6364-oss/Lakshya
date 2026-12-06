@@ -3,15 +3,16 @@
 import { FormEvent, useMemo, useState } from "react";
 import { usePathname } from "next/navigation";
 import { cleanAIText } from "@/lib/ai/format";
+import { LakshyaIcon } from "./lakshya-icon";
 
 const actions = [
-  ["🧠", "Explain", "Explain the current topic simply with an example."],
-  ["📝", "Summary", "Give me a concise revision summary for what I am working on."],
-  ["🗂️", "Flashcards", "Create 5 useful flashcards from the current study context."],
-  ["⚡", "Quiz", "Create 5 exam-level MCQs from the current study context and explain my mistakes."],
-  ["🎯", "Practice", "Give me 5 practice questions from the current study context."],
-  ["💡", "Tricky", "Give me tricky conceptual questions from the current study context and explain the traps."],
-  ["📅", "Plan", "Make a realistic study plan using the current Lakshya context."],
+  ["brain", "Explain", "Explain the current topic simply with an example."],
+  ["note", "Summary", "Give me a concise revision summary for what I am working on."],
+  ["layers", "Flashcards", "Create 5 useful flashcards from the current study context."],
+  ["bolt", "Quiz", "Create 5 exam-level MCQs from the current study context and explain my mistakes."],
+  ["target", "Practice", "Give me 5 practice questions from the current study context."],
+  ["lightbulb", "Tricky", "Give me tricky conceptual questions from the current study context and explain the traps."],
+  ["calendar", "Plan", "Make a realistic study plan using the current Lakshya context."],
 ] as const;
 
 const routeContext: Record<string, string> = {
@@ -76,15 +77,15 @@ export default function LakshyaAI() {
   }
 
   return <>
-    <button className="lakshya-ai-fab" onClick={() => setOpen((v) => !v)} aria-label="Open Lakshya AI">✦<span>AI</span></button>
+    <button className="lakshya-ai-fab" onClick={() => setOpen((v) => !v)} aria-label="Open Lakshya AI"><LakshyaIcon name="sparkles" size={22} /><span>AI</span></button>
     {open && <section className="lakshya-ai-panel" aria-label="Lakshya AI assistant">
       <div className="lakshya-ai-head">
-        <div><b>✦ Lakshya AI</b><small>Your study copilot · {pathname === "/" ? "Dashboard" : pathname.replaceAll("/", " · ").replace(/^ · /, "")}</small></div>
-        <button onClick={() => setOpen(false)} aria-label="Close">×</button>
+        <div><b style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><LakshyaIcon name="sparkles" size={16} /> Lakshya AI</b><small>Your study copilot · {pathname === "/" ? "Dashboard" : pathname.replaceAll("/", " · ").replace(/^ · /, "")}</small></div>
+        <button onClick={() => setOpen(false)} aria-label="Close"><LakshyaIcon name="close" size={16} /></button>
       </div>
-      <div className="lakshya-ai-actions">{actions.map(([icon, label, prompt]) => <button key={label} onClick={() => void ask(prompt)} disabled={loading}>{icon}<span>{label}</span></button>)}</div>
+      <div className="lakshya-ai-actions">{actions.map(([icon, label, prompt]) => <button key={label} onClick={() => void ask(prompt)} disabled={loading}><LakshyaIcon name={icon} size={17} /><span>{label}</span></button>)}</div>
       <div className="lakshya-ai-answer" aria-live="polite">{loading ? <div className="ai-thinking"><i></i><i></i><i></i><span>Thinking…</span></div> : answer ? <p>{answer}</p> : <p className="ai-placeholder">AI is connected to this Lakshya section. Ask about what you are doing here.</p>}</div>
-      <form onSubmit={submit} className="lakshya-ai-input"><input value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Ask Lakshya AI…" maxLength={4000} disabled={loading} /><button disabled={!message.trim() || loading}>↑</button></form>
+      <form onSubmit={submit} className="lakshya-ai-input"><input value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Ask Lakshya AI…" maxLength={4000} disabled={loading} /><button disabled={!message.trim() || loading} aria-label="Send message"><LakshyaIcon name="send" size={16} /></button></form>
     </section>}
   </>;
 }

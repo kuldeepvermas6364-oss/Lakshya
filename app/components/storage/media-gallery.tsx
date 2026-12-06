@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import type { MediaMetadata } from "../../../lib/storage";
 import { optimizeCloudinaryUrl } from "../../../lib/storage";
+import { LakshyaIcon } from "../lakshya-icon";
 
 export function MediaGallery({ media }: { media: MediaMetadata[] }) {
  const [active,setActive]=useState<MediaMetadata|null>(null); const [failed,setFailed]=useState<string[]>([]);
@@ -11,12 +12,12 @@ export function MediaGallery({ media }: { media: MediaMetadata[] }) {
  if(!media.length)return null;
  return <>
   <div className="media-grid">{media.map(item=><button className="media-tile" key={item.id} type="button" onClick={()=>setActive(item)} aria-label={`Open ${item.fileName} fullscreen`}>
-   {failed.includes(item.id)?<div className="media-fallback"><span>⌁</span><strong>Media unavailable</strong><small>{item.fileName}</small></div>:item.resourceType==="video"?<video src={item.secureUrl} poster={item.thumbnailUrl} muted playsInline preload="metadata" onError={()=>setFailed(x=>x.includes(item.id)?x:[...x,item.id])}/>:item.resourceType==="image"?<img src={optimizeCloudinaryUrl(item.secureUrl,1000)} alt={item.fileName} loading="lazy" onError={()=>setFailed(x=>x.includes(item.id)?x:[...x,item.id])}/>:<div className="doc-tile"><span>DOC</span><strong>{item.fileName}</strong></div>}
-   <span className="view-badge">↗</span>
+   {failed.includes(item.id)?<div className="media-fallback"><span><LakshyaIcon name="image" size={18} /></span><strong>Media unavailable</strong><small>{item.fileName}</small></div>:item.resourceType==="video"?<video src={item.secureUrl} poster={item.thumbnailUrl} muted playsInline preload="metadata" onError={()=>setFailed(x=>x.includes(item.id)?x:[...x,item.id])}/>:item.resourceType==="image"?<img src={optimizeCloudinaryUrl(item.secureUrl,1000)} alt={item.fileName} loading="lazy" onError={()=>setFailed(x=>x.includes(item.id)?x:[...x,item.id])}/>:<div className="doc-tile"><span>DOC</span><strong>{item.fileName}</strong></div>}
+   <span className="view-badge"><LakshyaIcon name="arrow-up-right" size={13} /></span>
   </button>)}</div>
 {active&&typeof document!=="undefined"&&createPortal(
   <div className="media-modal" role="dialog" aria-modal="true" aria-label="Fullscreen media viewer" onClick={()=>setActive(null)}>
-   <div className="viewer-top"><span className="viewer-title">{active.fileName}</span><button className="viewer-close" type="button" onClick={()=>setActive(null)} aria-label="Close fullscreen">×</button></div>
+   <div className="viewer-top"><span className="viewer-title">{active.fileName}</span><button className="viewer-close" type="button" onClick={()=>setActive(null)} aria-label="Close fullscreen"><LakshyaIcon name="close" size={18} /></button></div>
    <div className="media-modal-content" onClick={e=>e.stopPropagation()}>
     {active.resourceType==="video"?<video src={active.secureUrl} poster={active.thumbnailUrl} controls autoPlay playsInline/>:active.resourceType==="image"?<img src={active.secureUrl} alt={active.fileName}/>:<a className="document-open" href={active.secureUrl} target="_blank" rel="noreferrer">Open {active.fileName}</a>}
    </div>

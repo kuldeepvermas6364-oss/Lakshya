@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { LAKSHYA_AI_SYSTEM_PROMPT } from "../../../../lib/ai/prompts";
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { GoogleGenAI } from "@google/genai";
+
+export const runtime = "nodejs";
 
 const LANGUAGE_NAMES: Record<string, string> = {
   "hi-en": "Hindi + English (natural Hinglish)",
@@ -69,18 +71,17 @@ export async function POST(request: Request) {
       );
     }
 
-    const ai = new GoogleGenerativeAI(apiKey);
-    const model = ai.getGenerativeModel({
+    const ai = new GoogleGenAI({ apiKey });
+    const result = await ai.models.generateContent({
       model: modelName,
-      systemInstruction: SYSTEM,
+      contents: [
+        { inlineData: { data: base64, mimeType } },
+        { text: `Preferred response language: ${LANGUAGE_NAMES[language] || LANGUAGE_NAMES["hi-en"]}.\n\n${message}` },
+      ],
+      config: { systemInstruction: SYSTEM },
     });
 
-    const result = await model.generateContent([
-      { inlineData: { data: base64, mimeType } },
-      { text: `Preferred response language: ${LANGUAGE_NAMES[language] || LANGUAGE_NAMES["hi-en"]}.\n\n${message}` },
-    ]);
-
-    return NextResponse.json({ text: result.response.text() });
+    return NextResponse.json({ text: result.text || "" });
   } catch (error) {
     console.error("Lakshya AI vision error", error);
     return NextResponse.json(

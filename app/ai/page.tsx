@@ -286,7 +286,7 @@ export default function AIPage() {
         </div>
       )}
       <header className="ai-topbar">
-        <Link href="/" className="ai-back" aria-label="Back to dashboard">←</Link>
+        <Link href="/" className="ai-back" aria-label="Back to dashboard"><LakshyaIcon name="arrow-left" size={18}/></Link>
         <div className="ai-brand">
           <span className="ai-brand-orb"><LakshyaIcon name="sparkles" size={20}/></span>
           <div><b>Lakshya AI</b><small>Study companion</small></div>
@@ -364,28 +364,28 @@ export default function AIPage() {
             <div className="ai-composer-box">
               <div className="ai-add-wrap">
                 <button type="button" className={`ai-add ${showAddMenu ? "active" : ""}`} onClick={() => setShowAddMenu((v) => !v)} disabled={loading} aria-label="Open study actions">
-                  {showAddMenu ? "×" : "+"}
+                  <LakshyaIcon name={showAddMenu ? "close" : "plus"} size={16} />
                 </button>
                 {showAddMenu && (
                   <div className="ai-add-menu" role="menu">
-                    <div className="ai-add-menu-title"><span>✦</span><div><b>Study tools</b><small>Choose what you want to do</small></div></div>
+                    <div className="ai-add-menu-title"><span><LakshyaIcon name="sparkles" size={16}/></span><div><b>Study tools</b><small>Choose what you want to do</small></div></div>
                     {prompts.map(([label, prompt], index) => (
                       <button key={label} type="button" className="ai-add-item" onClick={() => runQuickAction(prompt)} disabled={loading}>
-                        <span className="ai-add-item-icon">{["✦", "✓", "↻", "◈"][index]}</span>
+                        <span className="ai-add-item-icon"><LakshyaIcon name={["sparkles", "check", "refresh", "calendar"][index]} size={15}/></span>
                         <span><b>{label}</b><small>{["Understand a topic", "Practice questions", "Quick revision", "Study plan"][index]}</small></span>
                       </button>
                     ))}
                     <button type="button" className="ai-add-item" onClick={() => { setShowAddMenu(false); window.location.href="/ai/image"; }}>
-                      <span className="ai-add-item-icon">◇</span><span><b>Create Image</b><small>Make a visual study aid</small></span>
+                      <span className="ai-add-item-icon"><LakshyaIcon name="image" size={15}/></span><span><b>Create Image</b><small>Make a visual study aid</small></span>
                     </button>
                     <button type="button" className="ai-add-item" onClick={() => { setShowAddMenu(false); cameraRef.current?.click(); }}>
-                      <span className="ai-add-item-icon">⌾</span><span><b>Camera</b><small>Take a photo of your question</small></span>
+                      <span className="ai-add-item-icon"><LakshyaIcon name="camera" size={15}/></span><span><b>Camera</b><small>Take a photo of your question</small></span>
                     </button>
                     <button type="button" className="ai-add-item" onClick={() => { setShowAddMenu(false); fileRef.current?.click(); }}>
-                      <span className="ai-add-item-icon">⌁</span><span><b>Upload Question</b><small>Choose a photo or notes</small></span>
+                      <span className="ai-add-item-icon"><LakshyaIcon name="upload" size={15}/></span><span><b>Upload Question</b><small>Choose a photo or notes</small></span>
                     </button>
                     <button type="button" className="ai-add-item" onClick={() => { setShowAddMenu(false); window.dispatchEvent(new CustomEvent("lakshya:open-plugins")); }}>
-                      <span className="ai-add-item-icon">⊞</span><span><b>Plugins</b><small>Use connected study tools</small></span>
+                      <span className="ai-add-item-icon"><LakshyaIcon name="grid" size={15}/></span><span><b>Plugins</b><small>Use connected study tools</small></span>
                     </button>
                   </div>
                 )}

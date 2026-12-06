@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { LakshyaIcon } from "@/app/components/lakshya-icon";
 
 const subjects = ["Physics","Chemistry","Mathematics"];
 const exams = ["JEE Main","JEE Advanced","Class 12 Board"];
@@ -33,7 +34,7 @@ export default function PYQPage(){
   const q:Q|undefined=data?.questions?.[current];
   return <main className="page pyq-page">
     <section className="pyq-hero panel">
-      <div className="badge">✦ PYQ INTELLIGENCE</div>
+      <div className="badge"><LakshyaIcon name="sparkles" size={12}/> PYQ INTELLIGENCE</div>
       <h1>PYQ Analysis → Important Practice Paper</h1>
       <p className="muted">AI studies available previous-year paper sources, finds recurring concepts and question patterns, then creates an original high-priority practice paper.</p>
       <div className="pyq-warning">Important: this is a trend-based practice paper, not a guarantee of the next exam paper.</div>
@@ -44,10 +45,10 @@ export default function PYQPage(){
       <div className="field"><label>Chapter / scope</label><input value={chapter} onChange={e=>setChapter(e.target.value)} placeholder="e.g. Electrostatics or All chapters"/></div>
       <div className="field"><label>Language</label><select value={language} onChange={e=>setLanguage(e.target.value)}><option>English</option><option>Hindi</option><option>Hinglish</option></select></div>
       <div className="field"><label>Questions</label><select value={count} onChange={e=>setCount(Number(e.target.value))}><option value="10">10</option><option value="20">20</option><option value="30">30</option></select></div>
-      <button className="primary pyq-generate" onClick={analyze} disabled={loading}>{loading?"Analyzing PYQs…":"Analyze PYQs & Build Paper ✦"}</button>
+      <button className="primary pyq-generate" onClick={analyze} disabled={loading}>{loading?"Analyzing PYQs…":<>Analyze PYQs & Build Paper <LakshyaIcon name="sparkles" size={13}/></>}</button>
     </section>
     {error&&<div className="practice-error">{error}</div>}
-    {loading&&<section className="panel pyq-loading"><div className="pulse">✦</div><h2>Analyzing previous-year patterns…</h2><p className="muted">Checking available paper sources, recurring concepts and difficulty patterns.</p></section>}
+    {loading&&<section className="panel pyq-loading"><div className="pulse"><LakshyaIcon name="sparkles" size={32}/></div><h2>Analyzing previous-year patterns…</h2><p className="muted">Checking available paper sources, recurring concepts and difficulty patterns.</p></section>}
     {data&&!loading&&<section className="pyq-results">
       <div className="panel analysis-card">
         <div className="section-title"><div><span className="badge">TREND ANALYSIS</span><h2>What the paper pattern shows</h2></div><span className="tag">Fresh analysis</span></div>
@@ -64,7 +65,7 @@ export default function PYQPage(){
         <h2>{q.question}</h2>
         <div className="options">{q.options.map((o,i)=><button key={i} disabled={selected!==null} className={selected===i?(i===q.answer?"correct":"wrong"):selected!==null&&i===q.answer?"correct":""} onClick={()=>setSelected(i)}><b>{String.fromCharCode(65+i)}</b><span>{o}</span></button>)}</div>
         {selected!==null&&<div className={selected===q.answer?"feedback good":"feedback"}>{selected===q.answer?"Correct. ":"Not quite. "}{q.explanation}</div>}
-        <div className="q-actions"><span className="muted">Original question generated from analyzed trends.</span><button className="primary" disabled={selected===null} onClick={()=>{if(current<data.questions.length-1){setCurrent(x=>x+1);setSelected(null)}}}>{current<data.questions.length-1?"Next →":"Paper complete"}</button></div>
+        <div className="q-actions"><span className="muted">Original question generated from analyzed trends.</span><button className="primary" disabled={selected===null} onClick={()=>{if(current<data.questions.length-1){setCurrent(x=>x+1);setSelected(null)}}}>{current<data.questions.length-1?<>Next <LakshyaIcon name="arrow-right" size={14}/></>:"Paper complete"}</button></div>
       </div>}
       <div className="panel source-card"><b>Source notes</b><p>{(data.analysis?.sourceNotes||[]).join(" · ")||"Verify every source and official paper independently."}</p><small>Generated {new Date(data.generatedAt).toLocaleString()}</small></div>
     </section>}

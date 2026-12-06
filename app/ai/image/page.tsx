@@ -21,11 +21,11 @@ function isSavedImage(value: unknown): value is SavedImage {
 }
 
 const presets = [
-  ["⚡ Physics Diagram", "Create a clean, accurate educational diagram for a Class 12 Physics concept. Use clear labels, simple shapes, textbook-style presentation."],
-  ["🧠 Concept Map", "Create a student-friendly concept map for this topic. Organize the main idea, key formulas, relationships and examples clearly."],
-  ["📚 Project Visual", "Create a polished educational illustration for a school science project. Make it realistic, clean, labelled and suitable for a Class 12 project."],
-  ["📝 Infographic", "Create a clean educational infographic for a student. Use concise labels, readable typography, logical sections and a premium study-app visual style."],
-];
+  ["bolt", "Physics Diagram", "Create a clean, accurate educational diagram for a Class 12 Physics concept. Use clear labels, simple shapes, textbook-style presentation."],
+  ["brain", "Concept Map", "Create a student-friendly concept map for this topic. Organize the main idea, key formulas, relationships and examples clearly."],
+  ["book", "Project Visual", "Create a polished educational illustration for a school science project. Make it realistic, clean, labelled and suitable for a Class 12 project."],
+  ["note", "Infographic", "Create a clean educational infographic for a student. Use concise labels, readable typography, logical sections and a premium study-app visual style."],
+] as const;
 
 const SAVED_KEY = "lakshya_ai_saved_images";
 
@@ -207,9 +207,9 @@ export default function ImageAIPage() {
         )}
 
         <div className="image-presets">
-          {presets.map(([label, text]) => (
+          {presets.map(([icon, label, text]) => (
             <button key={label} className="image-preset" type="button" onClick={() => setPrompt(text)} disabled={loading}>
-              <span>{label}</span><small>Use template</small>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><LakshyaIcon name={icon} size={14} /> {label}</span><small>Use template</small>
             </button>
           ))}
         </div>
@@ -233,7 +233,7 @@ export default function ImageAIPage() {
       <section className={`image-result panel ${loading ? "generating" : ""} ${image ? "has-image" : ""}`}>
         {loading ? (
           <div className="generation-state" aria-live="polite">
-            <div className="generation-logo"><span>✦</span></div>
+            <div className="generation-logo"><LakshyaIcon name="sparkles" size={28} /></div>
             <div className="generation-rings"><i /><i /><i /></div>
             <h2>Creating your image</h2>
             <p>Preparing composition, labels and visual details…</p>
@@ -252,15 +252,15 @@ export default function ImageAIPage() {
             /></div>
             <div className="result-actions">
               <a className="result-btn result-primary" href={image} download="lakshya-study-image.png"><LakshyaIcon name="download" size={14}/> Download</a>
-              <button className={`result-btn ${saved ? "saved-btn" : ""}`} type="button" onClick={saveImage}>{saved ? "✓ Saved to Lakshya" : <><LakshyaIcon name="save" size={14}/> Save to Lakshya</>}</button>
+              <button className={`result-btn ${saved ? "saved-btn" : ""}`} type="button" onClick={saveImage}>{saved ? <><LakshyaIcon name="check" size={14}/> Saved to Lakshya</> : <><LakshyaIcon name="save" size={14}/> Save to Lakshya</>}</button>
               <button className="result-btn" type="button" onClick={() => void generate()}><LakshyaIcon name="refresh" size={14}/> Regenerate</button>
-              <Link className="result-btn" href="/ai">Ask AI about it →</Link>
+              <Link className="result-btn" href="/ai">Ask AI about it <LakshyaIcon name="arrow-right" size={14}/></Link>
             </div>
             <p className="save-hint">Save keeps a copy on this device in Lakshya. Download saves the image to your device.</p>
           </div>
         ) : (
           <div className="empty-image-state">
-            <div className="empty-glow"><span>✦</span></div>
+            <div className="empty-glow"><LakshyaIcon name="image" size={26} /></div>
             <h2>Your image will appear here</h2>
             <p>Write what you want above and tap <b>Create Image</b>. Your generated visual will open in this workspace.</p>
           </div>
@@ -275,7 +275,7 @@ export default function ImageAIPage() {
               <article className="saved-card" key={item.id}>
                 <img src={item.image} alt="Saved Lakshya AI image" />
                 <div className="saved-card-foot"><span title={item.prompt}>{item.prompt}</span><button type="button" onClick={() => removeSaved(item.id)} aria-label="Remove saved image"><LakshyaIcon name="close" size={15}/></button></div>
-                <a href={item.image} download="lakshya-saved-study-image.png" className="saved-download">↓ Download</a>
+                <a href={item.image} download="lakshya-saved-study-image.png" className="saved-download"><LakshyaIcon name="download" size={12}/> Download</a>
               </article>
             ))}
           </div>

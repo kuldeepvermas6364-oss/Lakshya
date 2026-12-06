@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { LakshyaIcon } from "./components/lakshya-icon";
 
 type DashboardStats = {
   dailyGoalMinutes?: number;
@@ -141,7 +142,7 @@ export default function Home() {
       <section className="home-welcome">
         <div>
           <span className="home-eyebrow">YOUR STUDY SPACE</span>
-          <h1>{greeting}, <span>{name}</span> 👋</h1>
+          <h1>{greeting}, <span>{name}</span></h1>
           <p>Let&apos;s make today count.</p>
           <div className="home-subline">Your study space, powered by AI.</div>
         </div>
@@ -156,21 +157,21 @@ export default function Home() {
       )}
 
       <section className="ai-study-card">
-        <div className="ai-study-orb" aria-hidden="true"><span>✦</span></div>
+        <div className="ai-study-orb" aria-hidden="true"><LakshyaIcon name="sparkles" size={24} /></div>
         <div className="ai-study-copy">
           <span className="ai-study-label">LAKSHYA AI · STUDY COACH</span>
           <h2>{nextTask ? "Your next study session" : "Plan your next study session"}</h2>
           <p>{nextTask ? <>{nextTask.title} <b>•</b> {nextTask.durationMinutes} min</> : "No study session is scheduled for today. Add a task in Planner to build a plan around your goals."}</p>
         </div>
-        <Link href="/planner" className="ai-study-button">{nextTask ? "View session" : "Create study plan"} <span>→</span></Link>
+        <Link href="/planner" className="ai-study-button" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>{nextTask ? "View session" : "Create study plan"} <LakshyaIcon name="arrow-right" size={14} /></Link>
       </section>
 
       <section className="home-section">
-        <div className="home-section-head"><div><span className="home-eyebrow">QUICK STUDY</span><h2>Pick up where you left off</h2></div><Link href="/study">View all →</Link></div>
+        <div className="home-section-head"><div><span className="home-eyebrow">QUICK STUDY</span><h2>Pick up where you left off</h2></div><Link href="/study">View all <LakshyaIcon name="arrow-right" size={12} /></Link></div>
         <div className="quick-study-grid">
-          <Link href="/study" className="quick-study-card"><span className="quick-icon blue">↗</span><strong>Study</strong><small>Learn & revise</small><span className="quick-arrow">→</span></Link>
-          <Link href="/practice" className="quick-study-card"><span className="quick-icon violet">✓</span><strong>Practice</strong><small>{questions ? `${questions} solved today` : "Sharpen concepts"}</small><span className="quick-arrow">→</span></Link>
-          <Link href="/analytics" className="quick-study-card"><span className="quick-icon green">◔</span><strong>Progress</strong><small>{progress}% overall progress</small><span className="quick-arrow">→</span></Link>
+          <Link href="/study" className="quick-study-card"><span className="quick-icon blue"><LakshyaIcon name="book" size={18} /></span><strong>Study</strong><small>Learn & revise</small><span className="quick-arrow"><LakshyaIcon name="arrow-right" size={14} /></span></Link>
+          <Link href="/practice" className="quick-study-card"><span className="quick-icon violet"><LakshyaIcon name="practice" size={18} /></span><strong>Practice</strong><small>{questions ? `${questions} solved today` : "Sharpen concepts"}</small><span className="quick-arrow"><LakshyaIcon name="arrow-right" size={14} /></span></Link>
+          <Link href="/analytics" className="quick-study-card"><span className="quick-icon green"><LakshyaIcon name="activity" size={18} /></span><strong>Progress</strong><small>{progress}% overall progress</small><span className="quick-arrow"><LakshyaIcon name="arrow-right" size={14} /></span></Link>
         </div>
       </section>
 
@@ -184,28 +185,28 @@ export default function Home() {
           <span className="home-eyebrow">CURRENT STREAK</span>
           <div className="streak-value">{streak}<small> days</small></div>
           <p>{streak ? "Nice work — keep it alive today." : "Start your first focused session today."}</p>
-          <Link href="/focus">Focus now →</Link>
+          <Link href="/focus">Focus now <LakshyaIcon name="arrow-right" size={12} /></Link>
         </article>
       </section>
 
       <section className="home-section">
-        <div className="home-section-head"><div><span className="home-eyebrow">FOR YOU</span><h2>Smart revision update</h2></div><Link href="/revision">Open revision →</Link></div>
+        <div className="home-section-head"><div><span className="home-eyebrow">FOR YOU</span><h2>Smart revision update</h2></div><Link href="/revision">Open revision <LakshyaIcon name="arrow-right" size={12} /></Link></div>
         <Link href="/revision" className="revision-card">
-          <span className="revision-icon">✦</span>
+          <span className="revision-icon"><LakshyaIcon name="sparkles" size={18} /></span>
           <div><strong>{nextTask?.title || "Your revision plan starts here"}</strong><p>{remainingTasks ? `${remainingTasks} planned task${remainingTasks === 1 ? "" : "s"} waiting in your schedule.` : "No tasks are scheduled yet. Add your first study task in Planner to get a revision plan based on your real schedule."}</p></div>
-          <span className="revision-arrow">→</span>
+          <span className="revision-arrow"><LakshyaIcon name="arrow-right" size={15} /></span>
         </Link>
       </section>
 
       <section className="home-section">
-        <div className="home-section-head"><div><span className="home-eyebrow">LEARNING LIBRARY</span><h2>Build your foundation</h2></div><Link href="/study">Explore all →</Link></div>
+        <div className="home-section-head"><div><span className="home-eyebrow">LEARNING LIBRARY</span><h2>Build your foundation</h2></div><Link href="/study">Explore all <LakshyaIcon name="arrow-right" size={12} /></Link></div>
         <div className="home-subject-grid">
           {subjects.map((subject, index) => (
             <Link href={subject.href} className="home-subject-card" key={subject.code}>
               <div className={`subject-badge subject-${index + 1}`}>{subject.code}</div>
               <strong>{subject.name}</strong>
               <small>{subject.tone}</small>
-              <span>Open subject →</span>
+              <span>Open subject <LakshyaIcon name="arrow-right" size={12} /></span>
             </Link>
           ))}
         </div>
