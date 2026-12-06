@@ -72,14 +72,14 @@ export default function ProjectLabPage(){
     <>
       <div className="projectTop">
         <div><span className="eyebrow">MY PROJECT</span><input value={selected.name} onChange={e=>setSelected({...selected,name:e.target.value})}/><p>{selected.subject} · Class {selected.classLevel}</p></div>
-        <div className="actions"><button onClick={()=>setTab("research")}><LakshyaIcon name="plus" size={12}/> Research</button><button className="primary" disabled={saving} onClick={()=>void save()}>{saving?"Saving…":"Save Project"}</button></div>
+        <div className="actions"><button onClick={()=>setTab("research")}>＋ Research</button><button className="primary" disabled={saving} onClick={()=>void save()}>{saving?"Saving…":"Save Project"}</button></div>
       </div>
       <div className="projectGrid">
-        <aside className="outline"><b>Project outline</b>{selected.blocks.map((b,i)=><button key={b.id} onClick={()=>document.getElementById(b.id)?.scrollIntoView({behavior:"smooth"})}><i>{i+1}</i>{b.title}</button>)}<button className="preview" onClick={()=>setTab("preview")}>Preview <LakshyaIcon name="arrow-right" size={11}/></button></aside>
+        <aside className="outline"><b>Project outline</b>{selected.blocks.map((b,i)=><button key={b.id} onClick={()=>document.getElementById(b.id)?.scrollIntoView({behavior:"smooth"})}><i>{i+1}</i>{b.title}</button>)}<button className="preview" onClick={()=>setTab("preview")}>Preview →</button></aside>
         <section className="blocks">
           {selected.blocks.map(b=>(
             <article id={b.id} key={b.id}>
-              <div><b>{b.title}</b><button onClick={()=>{setQuestion(`Help me write the ${b.title} section for ${selected.topic}.`);setTab("research")}}><LakshyaIcon name="sparkles" size={12}/> Ask AI</button></div>
+              <div><b>{b.title}</b><button onClick={()=>{setQuestion(`Help me write the ${b.title} section for ${selected.topic}.`);setTab("research")}}>✦ Ask AI</button></div>
               <textarea value={b.content} onChange={e=>updateBlock(b.id,e.target.value)} placeholder={`Write or edit your ${b.title.toLowerCase()} here…`}/>
               {b.imageUrl ? (
                 <div className="imageBox">
@@ -88,7 +88,7 @@ export default function ProjectLabPage(){
                   <button onClick={()=>removeImage(b.id)}>Remove image</button>
                 </div>
               ) : (
-                <label className="imageAdd"><LakshyaIcon name="image" size={13}/> Add image to this section<input type="file" accept="image/*" onChange={e=>{const f=e.target.files?.[0];if(f)addImage(b.id,f);e.currentTarget.value=""}}/></label>
+                <label className="imageAdd">🖼️ Add image to this section<input type="file" accept="image/*" onChange={e=>{const f=e.target.files?.[0];if(f)addImage(b.id,f);e.currentTarget.value=""}}/></label>
               )}
             </article>
           ))}
