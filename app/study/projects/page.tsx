@@ -30,8 +30,8 @@ function dataUrlToFile(dataUrl:string,name:string){const [meta,data]=dataUrl.spl
 export default function ProjectLabPage(){
  const aiRequestId=useRef(0);
  const aiAbortController=useRef<AbortController|null>(null);
- const imageReader=useRef<FileReader|null>(null);
- function cancelImageRead(){const reader=imageReader.current;imageReader.current=null;if(reader?.readyState===FileReader.LOADING)reader.abort();}
+ const imageReaders=useRef<Map<string,FileReader>>(new Map());
+ function cancelImageRead(blockId?:string){const readers=imageReaders.current;if(blockId){const reader=readers.get(blockId);readers.delete(blockId);if(reader?.readyState===FileReader.LOADING)reader.abort();return;}const pending=[...readers.values()];readers.clear();for(const reader of pending){if(reader.readyState===FileReader.LOADING)reader.abort();}}
  const [tab,setTab]=useState<Tab>("home");
  const [user,setUser]=useState<User|null>(null); const [projects,setProjects]=useState<Project[]>([]); const [selected,setSelected]=useState<Project|null>(null);
  const [topic,setTopic]=useState(""); const [subject,setSubject]=useState("Science"); const [classLevel,setClassLevel]=useState("10"); const [search,setSearch]=useState("");
@@ -46,12 +46,12 @@ export default function ProjectLabPage(){
  function addImage(id:string,file:File){
   if(!file.type.startsWith("image/")){setNotice("Please select an image file.");return;}
   if(file.size>10*1024*1024){setNotice("Image is too large. Please use an image under 10 MB.");return;}
-  cancelImageRead();
+  cancelImageRead(id);
   const reader=new FileReader();
-  imageReader.current=reader;
+  imageReaders.current.set(id,reader);
   reader.onload=()=>{
-   if(imageReader.current!==reader)return;
-   imageReader.current=null;
+   if(imageReaders.current.get(id)!==reader)return;
+   imageReaders.current.delete(id);
    if(typeof reader.result!=="string"||!reader.result.startsWith("data:image/")){
     setNotice("Could not read this image. Please choose another file.");
     return;
@@ -59,11 +59,11 @@ export default function ProjectLabPage(){
    setSelected(p=>p?{...p,blocks:p.blocks.map(b=>b.id===id?{...b,imageUrl:reader.result as string,imageMediaId:undefined,imagePublicId:undefined}:b)}:p);
   };
   reader.onerror=()=>{
-   if(imageReader.current!==reader)return;
-   imageReader.current=null;
+   if(imageReaders.current.get(id)!==reader)return;
+   imageReaders.current.delete(id);
    setNotice("Could not read this image. Check the file and try again.");
   };
-  reader.onabort=()=>{if(imageReader.current===reader)imageReader.current=null;};
+  reader.onabort=()=>{if(imageReaders.current.get(id)===reader)imageReaders.current.delete(id);};
   reader.readAsDataURL(file);
  }
  function removeImage(id:string){setSelected(p=>p?{...p,blocks:p.blocks.map(b=>b.id===id?{...b,imageUrl:undefined,imageCaption:undefined,imageMediaId:undefined,imagePublicId:undefined}:b)}:p);}
