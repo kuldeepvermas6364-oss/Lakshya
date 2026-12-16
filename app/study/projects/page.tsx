@@ -96,7 +96,7 @@ export default function ProjectLabPage(){
               <textarea value={b.content} onChange={e=>updateBlock(b.id,e.target.value)} placeholder={`Write or edit your ${b.title.toLowerCase()} here…`}/>
               {b.imageUrl ? (
                 <div className="imageBox">
-                  <img src={b.imageUrl} alt={b.imageCaption||b.title} onError={()=>setNotice("This project image could not be loaded. Check your connection or replace the image.")}/>
+                  <img src={b.imageUrl} alt={b.imageCaption||b.title}/>
                   <input value={b.imageCaption||""} onChange={e=>setSelected(p=>p?{...p,blocks:p.blocks.map(x=>x.id===b.id?{...x,imageCaption:e.target.value}:x)}:p)} placeholder="Image caption (optional)"/>
                   <button onClick={()=>removeImage(b.id)}>Remove image</button>
                 </div>
