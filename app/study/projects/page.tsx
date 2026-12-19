@@ -45,6 +45,7 @@ export default function ProjectLabPage(){
  function updateBlock(id:string,content:string){setSelected(p=>p?{...p,blocks:p.blocks.map(b=>b.id===id?{...b,content}:b)}:p);}
  function addImage(id:string,file:File){
   if(!file.type.startsWith("image/")){setNotice("Please select an image file.");return;}
+  if(file.size===0){setNotice("This image file is empty. Please choose another image.");return;}
   if(file.size>10*1024*1024){setNotice("Image is too large. Please use an image under 10 MB.");return;}
   cancelImageRead(id);
   const reader=new FileReader();
