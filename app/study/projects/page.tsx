@@ -42,6 +42,7 @@ export default function ProjectLabPage(){
  const guides=useMemo(()=>TEMPLATES.filter(t=>(t.subject===subject||t.category===subject)&&(!search.trim()||`${t.name} ${t.description}`.toLowerCase().includes(search.toLowerCase()))),[subject,search]);
  function newProject(t:Template,name?:string){cancelImageRead();aiRequestId.current+=1;aiAbortController.current?.abort();aiAbortController.current=null;setLoading(false);const n=name?.trim()||t.name;setSelected({id:`draft-${Date.now()}`,userId:user?.uid||"",name:n,topic:n,subject:subject===t.category?subject:t.subject,classLevel,templateId:t.id,blocks:makeBlocks(t),research:[]});setAnswer("");setAnswerError("");setAnswerQuestion("");setAnswerProjectId(null);setQuestion("");setTab("research");setNotice("Project ready. Research it, edit it, then press Save Project.");}
  function startCustom(){if(!topic.trim()){setNotice("Enter your project topic first.");return;}const base=TEMPLATES.find(x=>x.subject===subject||x.category===subject)||TEMPLATES.find(x=>x.id==="presentation")||TEMPLATES[0];newProject({...base,id:`custom-${Date.now()}`,name:topic.trim()},topic);}
+ function scrollToBlock(id:string){const target=document.getElementById(id);if(!target)return;const reduceMotion=window.matchMedia("(prefers-reduced-motion: reduce)").matches;target.scrollIntoView({behavior:reduceMotion?"auto":"smooth",block:"start"});}
  function updateBlock(id:string,content:string){setSelected(p=>p?{...p,blocks:p.blocks.map(b=>b.id===id?{...b,content}:b)}:p);}
  function addImage(id:string,file:File){
   if(!file.type.startsWith("image/")){setNotice("Please select an image file.");return;}
@@ -89,7 +90,7 @@ export default function ProjectLabPage(){
         <div className="actions"><button onClick={()=>setTab("research")}>＋ Research</button><button className="primary" disabled={saving} onClick={()=>void save()}>{saving?"Saving…":"Save Project"}</button></div>
       </div>
       <div className="projectGrid">
-        <aside className="outline"><b>Project outline</b>{selected.blocks.map((b,i)=><button key={b.id} onClick={()=>document.getElementById(b.id)?.scrollIntoView({behavior:"smooth"})}><i>{i+1}</i>{b.title}</button>)}<button className="preview" onClick={()=>setTab("preview")}>Preview →</button></aside>
+        <aside className="outline"><b>Project outline</b>{selected.blocks.map((b,i)=><button key={b.id} onClick={()=>scrollToBlock(b.id)}><i>{i+1}</i>{b.title}</button>)}<button className="preview" onClick={()=>setTab("preview")}>Preview →</button></aside>
         <section className="blocks">
           {selected.blocks.map(b=>(
             <article id={b.id} key={b.id}>
