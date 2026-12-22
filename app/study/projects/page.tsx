@@ -90,7 +90,7 @@ export default function ProjectLabPage(){
         <div className="actions"><button onClick={()=>setTab("research")}>＋ Research</button><button className="primary" disabled={saving} onClick={()=>void save()}>{saving?"Saving…":"Save Project"}</button></div>
       </div>
       <div className="projectGrid">
-        <aside className="outline"><b>Project outline</b>{selected.blocks.map((b,i)=><button key={b.id} onClick={()=>document.getElementById(b.id)?.scrollIntoView({behavior:"smooth"})}><i>{i+1}</i>{b.title}</button>)}<button className="preview" onClick={()=>setTab("preview")}>Preview →</button></aside>
+        <aside className="outline"><b>Project outline</b>{selected.blocks.map((b,i)=><button key={b.id} onClick={()=>scrollToBlock(b.id)}><i>{i+1}</i>{b.title}</button>)}<button className="preview" onClick={()=>setTab("preview")}>Preview →</button></aside>
         <section className="blocks">
           {selected.blocks.map(b=>(
             <article id={b.id} key={b.id}>
