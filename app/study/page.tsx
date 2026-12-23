@@ -134,16 +134,16 @@ export default function StudyPage(){
         {materials.map(item=>{
           const isOpen=openMaterial===item.key;
           return <div className={`material-card ${isOpen?"open":""}`} key={item.key}>
-            <button className="material-row" onClick={()=>toggleMaterial(item.key)}><span className="material-icon"><LakshyaIcon name={item.icon} size={20}/></span><span className="material-copy"><b>{item.title}</b><small>{item.desc}</small></span><span className="material-arrow"><LakshyaIcon name={isOpen?"chevron-down":"chevron-right"} size={18}/></span></button>
-            {isOpen&&<div className="material-body">
+            <button className="material-row" type="button" aria-expanded={isOpen} aria-controls={`material-${item.key}`} onClick={()=>toggleMaterial(item.key)}><span className="material-icon"><LakshyaIcon name={item.icon} size={20}/></span><span className="material-copy"><b>{item.title}</b><small>{item.desc}</small></span><span className="material-arrow"><LakshyaIcon name={isOpen?"chevron-down":"chevron-right"} size={18}/></span></button>
+            {isOpen&&<div className="material-body" id={`material-${item.key}`}>
               {(Object.keys(subjects) as Subject[]).map(subject=>{
                 const visible=subjects[subject].filter(ch=>ch.toLowerCase().includes(search.toLowerCase()));
                 const subjectDone=subjects[subject].filter(ch=>progress[chapterId(subject,ch)]>=100).length;
                 const subjectOpen=openSubject===subject;
                 const meta=subjectMeta[subject];
                 return <div className="material-subject" key={subject}>
-                  <button className="material-subject-row" onClick={()=>setOpenSubject(subjectOpen?null:subject)}><span className={`mini-subject ${meta.className}`}><LakshyaIcon name={meta.icon} size={15}/></span><b>{subject}</b><small>{subjectDone}/{subjects[subject].length} done</small><span><LakshyaIcon name={subjectOpen?"chevron-down":"chevron-right"} size={15}/></span></button>
-                  {subjectOpen&&<div className="material-chapters">{visible.map(chapter=>{
+                  <button className="material-subject-row" type="button" aria-expanded={subjectOpen} aria-controls={`chapters-${item.key}-${subject.toLowerCase()}`} onClick={()=>setOpenSubject(subjectOpen?null:subject)}><span className={`mini-subject ${meta.className}`}><LakshyaIcon name={meta.icon} size={15}/></span><b>{subject}</b><small>{subjectDone}/{subjects[subject].length} done</small><span><LakshyaIcon name={subjectOpen?"chevron-down":"chevron-right"} size={15}/></span></button>
+                  {subjectOpen&&<div className="material-chapters" id={`chapters-${item.key}-${subject.toLowerCase()}`}>{visible.map(chapter=>{
                     const done=progress[chapterId(subject,chapter)]>=100;
                     const workspace=chapterUrl(subject,chapter);
                     const action=item.key==="quiz"?`/quiz?subject=${encodeURIComponent(subject)}&chapter=${encodeURIComponent(chapter)}`:workspace;
