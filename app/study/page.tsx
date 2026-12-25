@@ -77,6 +77,7 @@ export default function StudyPage(){
   const totalChapters=useMemo(()=>Object.values(subjects).reduce((n,list)=>n+list.length,0),[]);
   const completedChapters=Object.values(progress).filter(v=>v>=100).length;
   const overallProgress=totalChapters?Math.round(completedChapters/totalChapters*100):0;
+  const normalizedSearch=search.trim().toLowerCase();
 
   async function toggleComplete(subject:Subject,chapter:string){
     if(!uid){setMessage("Sign in करें / Sign in to save your chapter progress.");return}
@@ -126,7 +127,7 @@ export default function StudyPage(){
       </div>
     </>:<>
       <section className="material-head"><p>STUDY MATERIAL / पढ़ाई सामग्री</p><h2>Learn, practise & revise</h2><span>Quiz, Notes, Summary, Flashcards, Practice, PYQ और Tricky Questions — सब एक ही clean format में.</span></section>
-      <div className="material-search"><span><LakshyaIcon name="search" size={16}/></span><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search chapters / chapters खोजें..."/></div>
+      <div className="material-search"><span><LakshyaIcon name="search" size={16}/></span><input type="search" aria-label="Search chapters" autoComplete="off" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search chapters / chapters खोजें..."/></div>
       <div className="special-materials">
         <Link href="/study/ncert" className="special-card"><span><LakshyaIcon name="notebook" size={20}/></span><div><b>NCERT Library / NCERT लाइब्रेरी</b><small>Class 12 official chapter material</small></div><strong><LakshyaIcon name="arrow-right" size={18}/></strong></Link>
       </div>
@@ -137,7 +138,7 @@ export default function StudyPage(){
             <button className="material-row" type="button" aria-expanded={isOpen} aria-controls={`material-${item.key}`} onClick={()=>toggleMaterial(item.key)}><span className="material-icon"><LakshyaIcon name={item.icon} size={20}/></span><span className="material-copy"><b>{item.title}</b><small>{item.desc}</small></span><span className="material-arrow"><LakshyaIcon name={isOpen?"chevron-down":"chevron-right"} size={18}/></span></button>
             <div className="material-body" id={`material-${item.key}`} hidden={!isOpen}>
               {(Object.keys(subjects) as Subject[]).map(subject=>{
-                const visible=subjects[subject].filter(ch=>ch.toLowerCase().includes(search.toLowerCase()));
+                const visible=subjects[subject].filter(ch=>ch.toLowerCase().includes(normalizedSearch));
                 const subjectDone=subjects[subject].filter(ch=>progress[chapterId(subject,ch)]>=100).length;
                 const subjectOpen=openSubject===subject;
                 const meta=subjectMeta[subject];
