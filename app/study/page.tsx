@@ -78,6 +78,15 @@ export default function StudyPage(){
   const completedChapters=Object.values(progress).filter(v=>v>=100).length;
   const overallProgress=totalChapters?Math.round(completedChapters/totalChapters*100):0;
   const normalizedSearch=search.trim().toLowerCase();
+  const firstMatchingSubject=(Object.keys(subjects) as Subject[]).find(subject=>
+    subjects[subject].some(chapter=>chapter.toLowerCase().includes(normalizedSearch))
+  );
+
+  useEffect(()=>{
+    if(!normalizedSearch)return;
+    setOpenMaterial(current=>current??"notes");
+    setOpenSubject(firstMatchingSubject??null);
+  },[normalizedSearch,firstMatchingSubject]);
 
   async function toggleComplete(subject:Subject,chapter:string){
     if(!uid){setMessage("Sign in करें / Sign in to save your chapter progress.");return}
@@ -128,6 +137,7 @@ export default function StudyPage(){
     </>:<>
       <section className="material-head"><p>STUDY MATERIAL / पढ़ाई सामग्री</p><h2>Learn, practise & revise</h2><span>Quiz, Notes, Summary, Flashcards, Practice, PYQ और Tricky Questions — सब एक ही clean format में.</span></section>
       <div className="material-search"><span><LakshyaIcon name="search" size={16}/></span><input type="search" aria-label="Search chapters" autoComplete="off" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search chapters / chapters खोजें..."/></div>
+      {normalizedSearch&&!firstMatchingSubject&&<p className="empty-material" role="status">No matching chapters / कोई matching chapter नहीं मिला।</p>}
       <div className="special-materials">
         <Link href="/study/ncert" className="special-card"><span><LakshyaIcon name="notebook" size={20}/></span><div><b>NCERT Library / NCERT लाइब्रेरी</b><small>Class 12 official chapter material</small></div><strong><LakshyaIcon name="arrow-right" size={18}/></strong></Link>
       </div>
