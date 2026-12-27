@@ -58,7 +58,9 @@ export default function StudyPage(){
   },[]);
 
   useEffect(()=>{
-    if(!uid){setProgress({});return}
+    setProgress({});
+    setMessage("");
+    if(!uid)return;
     let active=true; let unsubscribe=()=>{};
     (async()=>{
       try{
