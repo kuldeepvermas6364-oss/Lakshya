@@ -44,6 +44,7 @@ export default function StudyPage(){
   const [uid,setUid]=useState<string|null>(null);
   const [progress,setProgress]=useState<Record<string,number>>({});
   const [message,setMessage]=useState("");
+  const [savingProgress,setSavingProgress]=useState<string[]>([]);
 
   useEffect(()=>{
     let active=true; let unsubscribe=()=>{};
@@ -92,12 +93,16 @@ export default function StudyPage(){
 
   async function toggleComplete(subject:Subject,chapter:string){
     if(!uid){setMessage("Sign in करें / Sign in to save your chapter progress.");return}
-    const id=chapterId(subject,chapter); const next=progress[id]>=100?0:100;
+    const id=chapterId(subject,chapter);
+    if(savingProgress.includes(id))return;
+    const next=progress[id]>=100?0:100;
+    setSavingProgress(current=>[...current,id]);
     try{
       const {updateChapterProgress}=await import("@/lib/study-storage");
       await updateChapterProgress(uid,id,next);
       setMessage(next?`${chapter} completed / पूरा mark हुआ।`:`${chapter} reopened / फिर से खोला गया।`);
     }catch(e){setMessage(e instanceof Error?e.message:"Could not save progress / Progress save नहीं हुआ।")}
+    finally{setSavingProgress(current=>current.filter(item=>item!==id))}
   }
 
   function toggleMaterial(key:MaterialKey){setOpenMaterial(openMaterial===key?null:key);setOpenSubject(null)}
@@ -160,7 +165,7 @@ export default function StudyPage(){
                     const done=progress[chapterId(subject,chapter)]>=100;
                     const workspace=chapterUrl(subject,chapter);
                     const action=item.key==="quiz"?`/quiz?subject=${encodeURIComponent(subject)}&chapter=${encodeURIComponent(chapter)}`:workspace;
-                    return <div className={`material-chapter ${done?"done":""}`} key={chapter}><Link href={action} className="chapter-link"><span>{done?<LakshyaIcon name="check" size={13}/>:<LakshyaIcon name="file" size={13}/>}</span><b>{chapter}</b></Link>{item.key==="quiz"?<Link href={action} className="start-button">Start MCQ</Link>:<div className="chapter-actions"><span>{done?"Completed":"Not started"}</span><button onClick={()=>toggleComplete(subject,chapter)}>{done?"Reopen":"Mark done"}</button></div>}</div>
+                    return <div className={`material-chapter ${done?"done":""}`} key={chapter}><Link href={action} className="chapter-link"><span>{done?<LakshyaIcon name="check" size={13}/>:<LakshyaIcon name="file" size={13}/>}</span><b>{chapter}</b></Link>{item.key==="quiz"?<Link href={action} className="start-button">Start MCQ</Link>:<div className="chapter-actions"><span>{done?"Completed":"Not started"}</span><button type="button" disabled={savingProgress.includes(chapterId(subject,chapter))} aria-busy={savingProgress.includes(chapterId(subject,chapter))} onClick={()=>toggleComplete(subject,chapter)}>{savingProgress.includes(chapterId(subject,chapter))?"Saving...":done?"Reopen":"Mark done"}</button></div>}</div>
                   })}{visible.length===0&&<p className="empty-material">No matching chapters / कोई matching chapter नहीं मिला।</p>}</div>
                 </div>
               })}
