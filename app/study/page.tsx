@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { LakshyaIcon } from "@/app/components/lakshya-icon";
 
 const subjects = {
@@ -45,6 +45,9 @@ export default function StudyPage(){
   const [progress,setProgress]=useState<Record<string,number>>({});
   const [message,setMessage]=useState("");
   const [savingProgress,setSavingProgress]=useState<string[]>([]);
+  const pendingSaves=useRef<Set<string>>(new Set());
+  const activeUid=useRef<string|null>(uid);
+  activeUid.current=uid;
 
   useEffect(()=>{
     let active=true; let unsubscribe=()=>{};
@@ -61,6 +64,8 @@ export default function StudyPage(){
   useEffect(()=>{
     setProgress({});
     setMessage("");
+    setSavingProgress([]);
+    pendingSaves.current.clear();
     if(!uid)return;
     let active=true; let unsubscribe=()=>{};
     (async()=>{
@@ -94,15 +99,20 @@ export default function StudyPage(){
   async function toggleComplete(subject:Subject,chapter:string){
     if(!uid){setMessage("Sign in करें / Sign in to save your chapter progress.");return}
     const id=chapterId(subject,chapter);
-    if(savingProgress.includes(id))return;
+    const saveKey=`${uid}:${id}`;
+    if(pendingSaves.current.has(saveKey))return;
+    pendingSaves.current.add(saveKey);
     const next=progress[id]>=100?0:100;
     setSavingProgress(current=>[...current,id]);
     try{
       const {updateChapterProgress}=await import("@/lib/study-storage");
       await updateChapterProgress(uid,id,next);
-      setMessage(next?`${chapter} completed / पूरा mark हुआ।`:`${chapter} reopened / फिर से खोला गया।`);
-    }catch(e){setMessage(e instanceof Error?e.message:"Could not save progress / Progress save नहीं हुआ।")}
-    finally{setSavingProgress(current=>current.filter(item=>item!==id))}
+      if(activeUid.current===uid)setMessage(next?`${chapter} completed / पूरा mark हुआ।`:`${chapter} reopened / फिर से खोला गया।`);
+    }catch(e){if(activeUid.current===uid)setMessage(e instanceof Error?e.message:"Could not save progress / Progress save नहीं हुआ।")}
+    finally{
+      pendingSaves.current.delete(saveKey);
+      if(activeUid.current===uid)setSavingProgress(current=>current.filter(item=>item!==id));
+    }
   }
 
   function toggleMaterial(key:MaterialKey){setOpenMaterial(openMaterial===key?null:key);setOpenSubject(null)}
