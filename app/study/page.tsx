@@ -185,7 +185,7 @@ export default function StudyPage(){
       </section>
     </>}
 
-    {message&&<p className="study-message">{message}</p>}
+    {message&&<p className="study-message" role="status" aria-live="polite" aria-atomic="true">{message}</p>}
     <section className="workspace-tip"><span><LakshyaIcon name="sparkles" size={17}/></span><div><b>Chapter Workspace / अध्याय वर्कस्पेस</b><p>Chapter खोलकर Lakshya AI से पढ़ो और useful explanations को MCQ, Flashcard, Key Point या Quick Revision में save करो.</p></div></section>
 
     <style jsx>{`
