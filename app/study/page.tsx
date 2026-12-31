@@ -207,7 +207,7 @@ export default function StudyPage(){
         .subject-card{padding:13px 11px;gap:10px;border-radius:16px}.subject-icon{width:45px;height:45px;flex-basis:45px;font-size:20px}.subject-main b{font-size:14px}.subject-main small{font-size:8px}.subject-main i{height:6px;margin-top:7px}.subject-percent{width:30px;font-size:9px}.subject-arrow{font-size:25px}.xp-pill{padding:8px 10px}.xp-pill span{font-size:14px}.xp-pill b{font-size:12px}.xp-pill small{font-size:8px}
         .special-materials{grid-template-columns:1fr}.material-body{padding-left:45px}.material-chapters{padding-left:18px}.material-chapter{padding:7px 6px}.chapter-actions span{display:none}.start-button{font-size:7px;padding:6px}.material-copy small{max-width:245px}
       }
-      @media(prefers-reduced-motion:reduce){.study-library,.subject-card{animation:none;transition:none}}
+      @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
     `}</style>
   </main>
 }
