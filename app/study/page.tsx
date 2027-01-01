@@ -65,7 +65,8 @@ export default function StudyPage(){
     setProgress({});
     setMessage("");
     setSavingProgress([]);
-    pendingSaves.current.clear();
+    // Keep UID-scoped in-flight locks until each save settles; clearing here
+    // could allow a duplicate if the same account returns before an old save finishes.
     if(!uid)return;
     let active=true; let unsubscribe=()=>{};
     (async()=>{
